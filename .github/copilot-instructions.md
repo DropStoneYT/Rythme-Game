@@ -17,6 +17,7 @@
 ## Unity and C# conventions
 
 - Match the existing style: PascalCase for types and methods, camelCase for private fields and parameters, and `[SerializeField] private` for Inspector-assigned references.
+- Always add concise comments to important lines of code and complicated algorithms. Explain non-obvious intent, assumptions, or invariants rather than restating what the code already says.
 - Keep each `MonoBehaviour` in a correspondingly named `.cs` file. Use `sealed` for leaf components when consistent with the feature.
 - Prefer serialized references and explicit setup over repeated scene-wide searches or hidden object creation. Validate required Inspector references and report actionable errors with Unity context; do not silently continue in a broken state.
 - Respect Unity lifecycle ordering. Subscribe to events when enabled and unsubscribe when disabled or destroyed; avoid duplicate subscriptions and stale references.

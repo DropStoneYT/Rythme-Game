@@ -132,6 +132,7 @@ GameObject:
   - component: {fileID: 519420029}
   - component: {fileID: 519420030}
   - component: {fileID: 519420033}
+  - component: {fileID: 519420034}
   m_Layer: 0
   m_Name: Main Camera
   m_TagString: MainCamera
@@ -162,6 +163,31 @@ MonoBehaviour:
   startSprite: {fileID: 2660195087753647290, guid: a755e98200f5164cc955cc1c5e11a37c, type: 3}
   optionsSprite: {fileID: -471737973561672446, guid: 3cf15782574b0b96aaaeffafcacc598a, type: 3}
   leaveSprite: {fileID: 3299885491605100993, guid: 02d705f729ab054c6afb52eb811c034d, type: 3}
+--- !u!114 &519420034
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 519420028}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d4f663a2f0e949e3b49f7aefcb7631ad, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  toggleKey: 96
+  previewAudioSource: {fileID: 0}
+  songs:
+  - {fileID: 8300000, guid: 5e4183a4b5c271443a17712536cdc6e9, type: 3}
+  - {fileID: 8300000, guid: 77c6974175fe1f9e3a7048004dc43f8f, type: 3}
+  selectedSongIndex: 0
+  laneSprites:
+  - {fileID: 2308098931033675182, guid: 504ef876f3c2add3db8e7818858fa227, type: 3}
+  - {fileID: 4217907962795525111, guid: 4d59d9a6c67fac6888122b83ef6ff7d1, type: 3}
+  - {fileID: 3628293958972825212, guid: 58ecff96efd4b4099a0f01073cd25a9b, type: 3}
+  - {fileID: -1099964202738318757, guid: 49759be200bc754eb9af5331b060e638, type: 3}
+  bpm: 120
+  subdivision: 4
 --- !u!114 &519420030
 MonoBehaviour:
   m_ObjectHideFlags: 0
