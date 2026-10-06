@@ -84,6 +84,42 @@ public sealed class DevelopmentChartEditor : MonoBehaviour
             Debug.Log("F8 pressed");
             SetEditorOpen(!editorOpen);
         }
+
+        if (editorOpen && previewAudioSource != null && previewAudioSource.isPlaying)
+        {
+            ProcessKeyboardNoteInput();
+        }
+    }
+
+    /// <summary>
+    /// Maps arrow-key presses to the established lane order and converts the preview position
+    /// to the nearest subdivision step before using the same toggle path as a grid click.
+    /// </summary>
+    private void ProcessKeyboardNoteInput()
+    {
+        Keyboard keyboard = Keyboard.current;
+        if (keyboard == null)
+        {
+            return;
+        }
+
+        int step = Mathf.RoundToInt(previewAudioSource.time * bpm / 60f * subdivision);
+        if (keyboard.leftArrowKey.wasPressedThisFrame)
+        {
+            ToggleNote(step, 0);
+        }
+        if (keyboard.upArrowKey.wasPressedThisFrame)
+        {
+            ToggleNote(step, 1);
+        }
+        if (keyboard.downArrowKey.wasPressedThisFrame)
+        {
+            ToggleNote(step, 2);
+        }
+        if (keyboard.rightArrowKey.wasPressedThisFrame)
+        {
+            ToggleNote(step, 3);
+        }
     }
 
     /// <summary>
