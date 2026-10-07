@@ -163,6 +163,9 @@ MonoBehaviour:
   startSprite: {fileID: 2660195087753647290, guid: a755e98200f5164cc955cc1c5e11a37c, type: 3}
   optionsSprite: {fileID: -471737973561672446, guid: 3cf15782574b0b96aaaeffafcacc598a, type: 3}
   leaveSprite: {fileID: 3299885491605100993, guid: 02d705f729ab054c6afb52eb811c034d, type: 3}
+  menuSelectSound: {fileID: 8300000, guid: 7dfcf73ee8a30ad39b15cfb1db07aa3e, type: 3}
+  hoverButtonSound: {fileID: 8300000, guid: e30526a4f27d255aca4aca8bff5096a7, type: 3}
+  volumeTestSound: {fileID: 8300000, guid: d561bfc5f18fe076aa1b081e4aec6730, type: 3}
 --- !u!114 &519420034
 MonoBehaviour:
   m_ObjectHideFlags: 0

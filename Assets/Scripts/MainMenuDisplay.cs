@@ -12,11 +12,15 @@ public sealed class MainMenuDisplay : MonoBehaviour
     [SerializeField] private Sprite startSprite;
     [SerializeField] private Sprite optionsSprite;
     [SerializeField] private Sprite leaveSprite;
+    [SerializeField] private AudioClip menuSelectSound;
+    [SerializeField] private AudioClip hoverButtonSound;
+    [SerializeField] private AudioClip volumeTestSound;
 
     private Text[] keyBindingTexts;
     private Button[] changeKeyButtons;
     private bool waitingForKey;
     private ChartEditorKeyBinding activeKeyBinding;
+    private AudioSource menuAudioSource;
 
     private void Awake()
     {
@@ -33,6 +37,14 @@ public sealed class MainMenuDisplay : MonoBehaviour
         canvas.renderMode = RenderMode.ScreenSpaceOverlay;
         canvas.sortingOrder = 100;
         canvasObject.AddComponent<GraphicRaycaster>();
+        menuAudioSource = canvasObject.AddComponent<AudioSource>();
+        menuAudioSource.playOnAwake = false;
+        menuAudioSource.spatialBlend = 0f;
+
+        if (menuSelectSound == null || hoverButtonSound == null || volumeTestSound == null)
+        {
+            Debug.LogError("Menu select, hover, and volume test sounds must be assigned on MainMenuDisplay.", this);
+        }
 
         var scaler = canvasObject.GetComponent<CanvasScaler>();
         scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
@@ -138,6 +150,20 @@ public sealed class MainMenuDisplay : MonoBehaviour
         slider.fillRect = fill.rectTransform;
         sliderObject.SetActive(true);
 
+        // Play the preview after the pointer releases the slider so it reflects the final volume.
+        var sliderEvents = sliderObject.AddComponent<EventTrigger>();
+        sliderEvents.triggers = new System.Collections.Generic.List<EventTrigger.Entry>();
+        var releaseEntry = new EventTrigger.Entry { eventID = EventTriggerType.PointerUp };
+        releaseEntry.callback.AddListener(eventData =>
+        {
+            var pointerEvent = eventData as PointerEventData;
+            if (pointerEvent != null && pointerEvent.button == PointerEventData.InputButton.Left)
+            {
+                PlayVolumeTestSound();
+            }
+        });
+        sliderEvents.triggers.Add(releaseEntry);
+
         Text volumeText = CreateLabel("Volume Percentage", "100%", card.transform, new Vector2(410f, 150f), new Vector2(130f, 60f), MenuFontSize);
         slider.SetValueWithoutNotify(GameOptionsSettings.MasterVolume);
         volumeText.text = FormatVolume(slider.value);
@@ -162,7 +188,12 @@ public sealed class MainMenuDisplay : MonoBehaviour
         editorToggle.targetGraphic = toggleBackground;
         editorToggle.graphic = checkmark;
         editorToggle.SetIsOnWithoutNotify(GameOptionsSettings.ChartEditorEnabled);
-        editorToggle.onValueChanged.AddListener(value => GameOptionsSettings.ChartEditorEnabled = value);
+        editorToggle.onValueChanged.AddListener(value =>
+        {
+            PlayMenuSelectSound();
+            GameOptionsSettings.ChartEditorEnabled = value;
+        });
+        AddHoverSound(toggleObject.gameObject);
 
         CreateLabel("Key Bindings Title", "Key Bindings", card.transform, new Vector2(0f, -35f), new Vector2(700f, 48f), MenuFontSize);
         CreateKeyBindingSection(card.transform);
@@ -283,7 +314,7 @@ public sealed class MainMenuDisplay : MonoBehaviour
         return buttonTransform.GetComponent<Button>();
     }
 
-    private static Button CreateTextButton(string name, string label, Transform parent, Vector2 position, Vector2 size)
+    private Button CreateTextButton(string name, string label, Transform parent, Vector2 position, Vector2 size)
     {
         var image = CreateImage(name, null, parent);
         image.color = new Color(0.19f, 0.37f, 0.55f, 1f);
@@ -303,7 +334,35 @@ public sealed class MainMenuDisplay : MonoBehaviour
             fadeDuration = 0.1f
         };
         CreateLabel("Label", label, image.transform, Vector2.zero, size, MenuFontSize);
+        WireMenuButton(button, image.gameObject);
         return button;
+    }
+
+    private void WireMenuButton(Button button, GameObject buttonObject)
+    {
+        button.onClick.AddListener(PlayMenuSelectSound);
+        AddHoverSound(buttonObject);
+    }
+
+    private void AddHoverSound(GameObject buttonObject)
+    {
+        buttonObject.AddComponent<MenuButtonHover>().Configure(menuAudioSource, hoverButtonSound);
+    }
+
+    private void PlayMenuSelectSound()
+    {
+        if (menuAudioSource != null && menuSelectSound != null)
+        {
+            menuAudioSource.PlayOneShot(menuSelectSound);
+        }
+    }
+
+    private void PlayVolumeTestSound()
+    {
+        if (menuAudioSource != null && volumeTestSound != null)
+        {
+            menuAudioSource.PlayOneShot(volumeTestSound);
+        }
     }
 
     private static Text CreateLabel(string name, string value, Transform parent, Vector2 position, Vector2 size, int fontSize, TextAnchor alignment = TextAnchor.MiddleCenter)
@@ -338,7 +397,7 @@ public sealed class MainMenuDisplay : MonoBehaviour
         rectTransform.sizeDelta = size;
     }
 
-    private static void CreateMenuImage(string name, Sprite sprite, Transform parent, float verticalOffset, bool quitsApplication)
+    private void CreateMenuImage(string name, Sprite sprite, Transform parent, float verticalOffset, bool quitsApplication)
     {
         var image = CreateImage(name, sprite, parent);
         image.preserveAspect = true;
@@ -359,7 +418,7 @@ public sealed class MainMenuDisplay : MonoBehaviour
             button.onClick.AddListener(QuitApplication);
         }
 
-        image.gameObject.AddComponent<MenuButtonHover>();
+        WireMenuButton(button, image.gameObject);
     }
 
     private static void EnsureEventSystem()
@@ -532,15 +591,27 @@ public sealed class MenuButtonHover : MonoBehaviour, IPointerEnterHandler, IPoin
 {
     private const float HoverScale = 1.12f;
     private Vector3 originalScale;
+    private AudioSource menuAudioSource;
+    private AudioClip hoverSound;
 
     private void Awake()
     {
         originalScale = transform.localScale;
     }
 
+    public void Configure(AudioSource audioSource, AudioClip sound)
+    {
+        menuAudioSource = audioSource;
+        hoverSound = sound;
+    }
+
     public void OnPointerEnter(PointerEventData eventData)
     {
         transform.localScale = originalScale * HoverScale;
+        if (menuAudioSource != null && hoverSound != null)
+        {
+            menuAudioSource.PlayOneShot(hoverSound);
+        }
     }
 
     public void OnPointerExit(PointerEventData eventData)
