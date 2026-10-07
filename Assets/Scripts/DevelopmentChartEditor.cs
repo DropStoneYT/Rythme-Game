@@ -74,26 +74,48 @@ public sealed class DevelopmentChartEditor : MonoBehaviour
     }
 
     /// <summary>
-    /// Handles the editor toggle independently of gameplay input and leaves the editor closed
-    /// until the F8 control reports a newly pressed key.
+    /// Handles the configurable editor shortcut independently of gameplay input. Disabling
+    /// the editor in Options also closes it if it was already open.
     /// </summary>
     private void Update()
     {
-        if (Keyboard.current != null && Keyboard.current.f8Key.wasPressedThisFrame)
+        if (!GameOptionsSettings.ChartEditorEnabled)
         {
-            Debug.Log("F8 pressed");
-            SetEditorOpen(!editorOpen);
+            if (editorOpen)
+            {
+                SetEditorOpen(false);
+            }
+        }
+        else if (!GameOptionsSettings.IsCapturingKey
+            && GameOptionsSettings.KeyCapturedFrame != Time.frameCount)
+        {
+            Keyboard keyboard = Keyboard.current;
+            Key toggleKey = GameOptionsSettings.ChartEditorToggleKey;
+            if (keyboard != null)
+            {
+                for (int i = 0; i < keyboard.allKeys.Count; i++)
+                {
+                    var control = keyboard.allKeys[i];
+                    if (control.keyCode == toggleKey && control.wasPressedThisFrame)
+                    {
+                        SetEditorOpen(!editorOpen);
+                        break;
+                    }
+                }
+            }
         }
 
-        if (editorOpen && previewAudioSource != null && previewAudioSource.isPlaying)
+        if (editorOpen && !GameOptionsSettings.IsCapturingKey
+            && GameOptionsSettings.KeyCapturedFrame != Time.frameCount
+            && previewAudioSource != null && previewAudioSource.isPlaying)
         {
             ProcessKeyboardNoteInput();
         }
     }
 
     /// <summary>
-    /// Maps arrow-key presses to the established lane order and converts the preview position
-    /// to the nearest subdivision step before using the same toggle path as a grid click.
+    /// Maps configurable lane keys to the established lane order and converts preview position
+    /// to a subdivision step before using the same toggle path as a grid click.
     /// </summary>
     private void ProcessKeyboardNoteInput()
     {
@@ -104,22 +126,45 @@ public sealed class DevelopmentChartEditor : MonoBehaviour
         }
 
         int step = Mathf.RoundToInt(previewAudioSource.time * bpm / 60f * subdivision);
-        if (keyboard.leftArrowKey.wasPressedThisFrame)
+        // Preserve the chart's serialized lane order while allowing each physical key to be rebound.
+        if (WasKeyPressed(keyboard, GameOptionsSettings.GetKey(ChartEditorKeyBinding.LaneLeft)))
         {
             ToggleNote(step, 0);
         }
-        if (keyboard.upArrowKey.wasPressedThisFrame)
+        if (WasKeyPressed(keyboard, GameOptionsSettings.GetKey(ChartEditorKeyBinding.LaneUp)))
         {
             ToggleNote(step, 1);
         }
-        if (keyboard.downArrowKey.wasPressedThisFrame)
+        if (WasKeyPressed(keyboard, GameOptionsSettings.GetKey(ChartEditorKeyBinding.LaneDown)))
         {
             ToggleNote(step, 2);
         }
-        if (keyboard.rightArrowKey.wasPressedThisFrame)
+        if (WasKeyPressed(keyboard, GameOptionsSettings.GetKey(ChartEditorKeyBinding.LaneRight)))
         {
             ToggleNote(step, 3);
         }
+    }
+
+    /// <summary>
+    /// Resolves a saved Input System key by enum instead of using fixed arrow-key controls.
+    /// </summary>
+    private static bool WasKeyPressed(Keyboard keyboard, Key key)
+    {
+        if (key == Key.None)
+        {
+            return false;
+        }
+
+        for (int i = 0; i < keyboard.allKeys.Count; i++)
+        {
+            var control = keyboard.allKeys[i];
+            if (control.keyCode == key)
+            {
+                return control.wasPressedThisFrame;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>

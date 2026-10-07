@@ -1,16 +1,27 @@
+using System;
 using UnityEngine;
 using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.UI;
 using UnityEngine.UI;
 
 public sealed class MainMenuDisplay : MonoBehaviour
 {
+    private const int MenuFontSize = 36;
+
     [SerializeField] private Sprite startSprite;
     [SerializeField] private Sprite optionsSprite;
     [SerializeField] private Sprite leaveSprite;
 
+    private Text[] keyBindingTexts;
+    private Button[] changeKeyButtons;
+    private bool waitingForKey;
+    private ChartEditorKeyBinding activeKeyBinding;
+
     private void Awake()
     {
+        AudioListener.volume = GameOptionsSettings.MasterVolume;
+
         if (startSprite == null || optionsSprite == null || leaveSprite == null)
         {
             Debug.LogError("Main menu sprites are not assigned.", this);
@@ -37,6 +48,294 @@ public sealed class MainMenuDisplay : MonoBehaviour
         CreateMenuImage("Start", startSprite, canvasObject.transform, 300f, false);
         CreateMenuImage("Options", optionsSprite, canvasObject.transform, 0f, false);
         CreateMenuImage("Leave", leaveSprite, canvasObject.transform, -300f, true);
+        CreateOptionsPanel(canvasObject.transform);
+    }
+
+    /// <summary>
+    /// Captures one Input System key press and prevents that same press from reaching editor input.
+    /// </summary>
+    private void Update()
+    {
+        if (!waitingForKey)
+        {
+            return;
+        }
+
+        Keyboard keyboard = Keyboard.current;
+        if (keyboard == null)
+        {
+            return;
+        }
+
+        for (int i = 0; i < keyboard.allKeys.Count; i++)
+        {
+            var control = keyboard.allKeys[i];
+            if (control.wasPressedThisFrame && control.keyCode != Key.None)
+            {
+                // The key capture is shared with the editor so the chosen key cannot trigger gameplay.
+                GameOptionsSettings.SetKey(activeKeyBinding, control.keyCode);
+                GameOptionsSettings.KeyCapturedFrame = Time.frameCount;
+                keyBindingTexts[(int)activeKeyBinding].text = control.keyCode.ToString();
+                FinishKeyCapture();
+                return;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Builds the Options UI beside the existing menu so the current menu assets and navigation remain intact.
+    /// </summary>
+    private void CreateOptionsPanel(Transform parent)
+    {
+        var panel = CreateImage("Options Panel", null, parent);
+        panel.gameObject.SetActive(false);
+        panel.color = new Color(0.055f, 0.07f, 0.12f, 0.97f);
+        panel.raycastTarget = true;
+        StretchToParent(panel.rectTransform);
+
+        var card = CreateImage("Options Card", null, panel.transform);
+        card.color = new Color(0.11f, 0.14f, 0.21f, 1f);
+        SetCenteredRect(card.rectTransform, Vector2.zero, new Vector2(1120f, 720f));
+
+        CreateLabel("Options Title", "Options", card.transform, new Vector2(0f, 285f), new Vector2(700f, 80f), 56);
+        CreateLabel("Volume Label", "Master Volume", card.transform, new Vector2(-370f, 150f), new Vector2(320f, 60f), MenuFontSize, TextAnchor.MiddleLeft);
+
+        var sliderObject = new GameObject("Master Volume Slider", typeof(RectTransform), typeof(Image));
+        sliderObject.transform.SetParent(card.transform, false);
+        SetCenteredRect(sliderObject.GetComponent<RectTransform>(), new Vector2(80f, 150f), new Vector2(500f, 28f));
+        var sliderTarget = sliderObject.GetComponent<Image>();
+        sliderTarget.color = new Color(0f, 0f, 0f, 0f);
+        sliderTarget.raycastTarget = true;
+
+        var sliderTrack = CreateImage("Track", null, sliderObject.transform);
+        sliderTrack.color = new Color(0.24f, 0.29f, 0.38f, 1f);
+        StretchToParent(sliderTrack.rectTransform);
+
+        var fillArea = new GameObject("Fill Area", typeof(RectTransform));
+        fillArea.transform.SetParent(sliderObject.transform, false);
+        StretchToParent(fillArea.GetComponent<RectTransform>());
+        var fill = CreateImage("Fill", null, fillArea.transform);
+        fill.color = new Color(0.3f, 0.67f, 0.95f, 1f);
+        StretchToParent(fill.rectTransform);
+
+        var handleArea = new GameObject("Handle Slide Area", typeof(RectTransform));
+        handleArea.transform.SetParent(sliderObject.transform, false);
+        StretchToParent(handleArea.GetComponent<RectTransform>());
+        var handle = CreateImage("Handle", null, handleArea.transform);
+        handle.color = Color.white;
+        handle.raycastTarget = true;
+        SetCenteredRect(handle.rectTransform, Vector2.zero, new Vector2(30f, 44f));
+
+        sliderObject.SetActive(false);
+        var slider = sliderObject.AddComponent<Slider>();
+        slider.minValue = 0f;
+        slider.maxValue = 1f;
+        slider.wholeNumbers = false;
+        slider.direction = Slider.Direction.LeftToRight;
+        slider.transition = Selectable.Transition.None;
+        slider.targetGraphic = sliderTarget;
+        slider.handleRect = handle.rectTransform;
+        slider.fillRect = fill.rectTransform;
+        sliderObject.SetActive(true);
+
+        Text volumeText = CreateLabel("Volume Percentage", "100%", card.transform, new Vector2(410f, 150f), new Vector2(130f, 60f), MenuFontSize);
+        slider.SetValueWithoutNotify(GameOptionsSettings.MasterVolume);
+        volumeText.text = FormatVolume(slider.value);
+        slider.onValueChanged.AddListener(value =>
+        {
+            GameOptionsSettings.MasterVolume = value;
+            AudioListener.volume = value;
+            volumeText.text = FormatVolume(value);
+        });
+
+        CreateLabel("Chart Editor Toggle Label", "Enable Chart Editor", card.transform, new Vector2(-220f, 35f), new Vector2(500f, 60f), MenuFontSize, TextAnchor.MiddleLeft);
+        var toggleObject = new GameObject("Enable Chart Editor Toggle", typeof(RectTransform), typeof(Image), typeof(Toggle));
+        toggleObject.transform.SetParent(card.transform, false);
+        SetCenteredRect(toggleObject.GetComponent<RectTransform>(), new Vector2(170f, 35f), new Vector2(42f, 42f));
+        var toggleBackground = toggleObject.GetComponent<Image>();
+        toggleBackground.color = new Color(0.24f, 0.29f, 0.38f, 1f);
+        toggleBackground.raycastTarget = true;
+        var checkmark = CreateImage("Checkmark", null, toggleObject.transform);
+        checkmark.color = new Color(0.3f, 0.82f, 0.55f, 1f);
+        SetCenteredRect(checkmark.rectTransform, Vector2.zero, new Vector2(26f, 26f));
+        var editorToggle = toggleObject.GetComponent<Toggle>();
+        editorToggle.targetGraphic = toggleBackground;
+        editorToggle.graphic = checkmark;
+        editorToggle.SetIsOnWithoutNotify(GameOptionsSettings.ChartEditorEnabled);
+        editorToggle.onValueChanged.AddListener(value => GameOptionsSettings.ChartEditorEnabled = value);
+
+        CreateLabel("Key Bindings Title", "Key Bindings", card.transform, new Vector2(0f, -35f), new Vector2(700f, 48f), MenuFontSize);
+        CreateKeyBindingSection(card.transform);
+
+        var backButton = CreateTextButton("Back Button", "Back", card.transform, new Vector2(0f, -322f), new Vector2(280f, 70f));
+        backButton.onClick.AddListener(() =>
+        {
+            FinishKeyCapture();
+            panel.gameObject.SetActive(false);
+        });
+
+        GetMenuButton(parent, "Options").onClick.AddListener(() => panel.gameObject.SetActive(true));
+    }
+
+    /// <summary>
+    /// Creates a clipped, scrollable list of editor and lane bindings with one row per binding enum value.
+    /// </summary>
+    private void CreateKeyBindingSection(Transform parent)
+    {
+        var viewport = CreateImage("Key Bindings Scroll View", null, parent);
+        viewport.color = new Color(0.075f, 0.095f, 0.145f, 1f);
+        viewport.raycastTarget = true;
+        SetCenteredRect(viewport.rectTransform, new Vector2(-10f, -170f), new Vector2(760f, 230f));
+        viewport.gameObject.AddComponent<RectMask2D>();
+
+        var contentObject = new GameObject("Key Bindings Content", typeof(RectTransform));
+        contentObject.transform.SetParent(viewport.transform, false);
+        var content = contentObject.GetComponent<RectTransform>();
+        content.anchorMin = new Vector2(0f, 1f);
+        content.anchorMax = new Vector2(1f, 1f);
+        content.pivot = new Vector2(0.5f, 1f);
+        content.anchoredPosition = Vector2.zero;
+        // Content is taller than the viewport; ScrollRect uses this excess height to calculate its scrollbar.
+        content.sizeDelta = new Vector2(0f, 370f);
+
+        // Keep all five bindings in one clipped list so adding entries does not crowd the Options panel.
+        keyBindingTexts = new Text[5];
+        changeKeyButtons = new Button[5];
+        // Keep this display order aligned with ChartEditorKeyBinding because the row index selects its binding.
+        string[] bindingNames = { "Chart Editor", "Left Arrow", "Up Arrow", "Down Arrow", "Right Arrow" };
+        for (int i = 0; i < bindingNames.Length; i++)
+        {
+            ChartEditorKeyBinding binding = (ChartEditorKeyBinding)i;
+            var row = new GameObject(bindingNames[i] + " Binding Row", typeof(RectTransform));
+            row.transform.SetParent(content, false);
+            var rowRect = row.GetComponent<RectTransform>();
+            rowRect.anchorMin = new Vector2(0f, 1f);
+            rowRect.anchorMax = new Vector2(1f, 1f);
+            rowRect.pivot = new Vector2(0.5f, 1f);
+            rowRect.anchoredPosition = new Vector2(0f, -8f - i * 70f);
+            rowRect.sizeDelta = new Vector2(0f, 62f);
+
+            CreateLabel(bindingNames[i], bindingNames[i], row.transform, new Vector2(-195f, -31f), new Vector2(300f, 56f), 28, TextAnchor.MiddleLeft);
+            keyBindingTexts[i] = CreateLabel("Assigned Key", GameOptionsSettings.GetKey(binding).ToString(), row.transform, new Vector2(20f, -31f), new Vector2(160f, 56f), 26);
+            int bindingIndex = i;
+            changeKeyButtons[i] = CreateTextButton("Change Key Button", "Change Key", row.transform, new Vector2(250f, -31f), new Vector2(180f, 54f));
+            changeKeyButtons[i].onClick.AddListener(() => BeginKeyCapture((ChartEditorKeyBinding)bindingIndex));
+        }
+
+        var scrollbar = CreateImage("Key Bindings Scrollbar", null, parent);
+        scrollbar.color = new Color(0.24f, 0.29f, 0.38f, 1f);
+        scrollbar.raycastTarget = true;
+        SetCenteredRect(scrollbar.rectTransform, new Vector2(385f, -170f), new Vector2(18f, 230f));
+        var scrollbarHandle = CreateImage("Handle", null, scrollbar.transform);
+        scrollbarHandle.color = new Color(0.3f, 0.67f, 0.95f, 1f);
+        scrollbarHandle.raycastTarget = true;
+        StretchToParent(scrollbarHandle.rectTransform);
+
+        // Assign ScrollRect and Scrollbar references while disabled so their layout state initializes together.
+        viewport.gameObject.SetActive(false);
+        scrollbar.gameObject.SetActive(false);
+        var scrollBar = scrollbar.gameObject.AddComponent<Scrollbar>();
+        scrollBar.direction = Scrollbar.Direction.BottomToTop;
+        scrollBar.handleRect = scrollbarHandle.rectTransform;
+        scrollBar.targetGraphic = scrollbarHandle;
+        scrollBar.transition = Selectable.Transition.ColorTint;
+        var scrollRect = viewport.gameObject.AddComponent<ScrollRect>();
+        scrollRect.content = content;
+        scrollRect.viewport = viewport.rectTransform;
+        scrollRect.horizontal = false;
+        scrollRect.vertical = true;
+        scrollRect.movementType = ScrollRect.MovementType.Clamped;
+        scrollRect.scrollSensitivity = 35f;
+        scrollRect.verticalScrollbar = scrollBar;
+        viewport.gameObject.SetActive(true);
+        scrollbar.gameObject.SetActive(true);
+    }
+
+    /// <summary>
+    /// Suspends chart-editor shortcuts and lane input until this binding receives its replacement key.
+    /// </summary>
+    private void BeginKeyCapture(ChartEditorKeyBinding binding)
+    {
+        FinishKeyCapture();
+        waitingForKey = true;
+        activeKeyBinding = binding;
+        GameOptionsSettings.IsCapturingKey = true;
+        changeKeyButtons[(int)binding].GetComponentInChildren<Text>().text = "Press a Key...";
+    }
+
+    /// <summary>
+    /// Restores normal editor input, including when capture is cancelled by leaving Options.
+    /// </summary>
+    private void FinishKeyCapture()
+    {
+        if (waitingForKey && changeKeyButtons != null)
+        {
+            changeKeyButtons[(int)activeKeyBinding].GetComponentInChildren<Text>().text = "Change Key";
+        }
+
+        waitingForKey = false;
+        GameOptionsSettings.IsCapturingKey = false;
+    }
+
+    private static Button GetMenuButton(Transform parent, string buttonName)
+    {
+        Transform buttonTransform = parent.Find(buttonName);
+        return buttonTransform.GetComponent<Button>();
+    }
+
+    private static Button CreateTextButton(string name, string label, Transform parent, Vector2 position, Vector2 size)
+    {
+        var image = CreateImage(name, null, parent);
+        image.color = new Color(0.19f, 0.37f, 0.55f, 1f);
+        image.raycastTarget = true;
+        SetCenteredRect(image.rectTransform, position, size);
+        var button = image.gameObject.AddComponent<Button>();
+        button.targetGraphic = image;
+        button.transition = Selectable.Transition.ColorTint;
+        button.colors = new ColorBlock
+        {
+            normalColor = image.color,
+            highlightedColor = new Color(0.28f, 0.5f, 0.7f, 1f),
+            pressedColor = new Color(0.12f, 0.25f, 0.4f, 1f),
+            selectedColor = new Color(0.28f, 0.5f, 0.7f, 1f),
+            disabledColor = new Color(0.19f, 0.37f, 0.55f, 0.5f),
+            colorMultiplier = 1f,
+            fadeDuration = 0.1f
+        };
+        CreateLabel("Label", label, image.transform, Vector2.zero, size, MenuFontSize);
+        return button;
+    }
+
+    private static Text CreateLabel(string name, string value, Transform parent, Vector2 position, Vector2 size, int fontSize, TextAnchor alignment = TextAnchor.MiddleCenter)
+    {
+        var labelObject = new GameObject(name, typeof(RectTransform), typeof(Text));
+        labelObject.transform.SetParent(parent, false);
+        SetCenteredRect(labelObject.GetComponent<RectTransform>(), position, size);
+        var text = labelObject.GetComponent<Text>();
+        text.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        text.text = value;
+        text.fontSize = fontSize;
+        text.color = Color.white;
+        text.alignment = alignment;
+        text.raycastTarget = false;
+        return text;
+    }
+
+    private static string FormatVolume(float value)
+    {
+        return Mathf.RoundToInt(value * 100f) + "%";
+    }
+
+    /// <summary>
+    /// Uses a shared center anchor so runtime UI coordinates are measured from the parent center.
+    /// </summary>
+    private static void SetCenteredRect(RectTransform rectTransform, Vector2 position, Vector2 size)
+    {
+        rectTransform.anchorMin = new Vector2(0.5f, 0.5f);
+        rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
+        rectTransform.pivot = new Vector2(0.5f, 0.5f);
+        rectTransform.anchoredPosition = position;
+        rectTransform.sizeDelta = size;
     }
 
     private static void CreateMenuImage(string name, Sprite sprite, Transform parent, float verticalOffset, bool quitsApplication)
@@ -54,6 +353,7 @@ public sealed class MainMenuDisplay : MonoBehaviour
 
         var button = image.gameObject.AddComponent<Button>();
         button.transition = Selectable.Transition.None;
+        button.targetGraphic = image;
         if (quitsApplication)
         {
             button.onClick.AddListener(QuitApplication);
@@ -110,6 +410,121 @@ public sealed class MainMenuDisplay : MonoBehaviour
 #if !UNITY_EDITOR
         Application.Quit();
 #endif
+    }
+}
+
+internal enum ChartEditorKeyBinding
+{
+    // These values index the Options UI arrays, so keep their order synchronized with its rows.
+    ToggleEditor,
+    LaneLeft,
+    LaneUp,
+    LaneDown,
+    LaneRight
+}
+
+internal static class GameOptionsSettings
+{
+    private const string VolumePreference = "Options.MasterVolume";
+    private const string ChartEditorEnabledPreference = "Options.ChartEditorEnabled";
+    private const string ChartEditorToggleKeyPreference = "Options.ChartEditorToggleKey";
+    private const string LaneLeftKeyPreference = "Options.LaneLeftKey";
+    private const string LaneUpKeyPreference = "Options.LaneUpKey";
+    private const string LaneDownKeyPreference = "Options.LaneDownKey";
+    private const string LaneRightKeyPreference = "Options.LaneRightKey";
+
+    public static bool IsCapturingKey { get; set; }
+    public static int KeyCapturedFrame { get; set; } = -1;
+
+    public static float MasterVolume
+    {
+        get => Mathf.Clamp01(PlayerPrefs.GetFloat(VolumePreference, 1f));
+        set
+        {
+            PlayerPrefs.SetFloat(VolumePreference, Mathf.Clamp01(value));
+            PlayerPrefs.Save();
+        }
+    }
+
+    public static bool ChartEditorEnabled
+    {
+        get => PlayerPrefs.GetInt(ChartEditorEnabledPreference, 1) != 0;
+        set
+        {
+            PlayerPrefs.SetInt(ChartEditorEnabledPreference, value ? 1 : 0);
+            PlayerPrefs.Save();
+        }
+    }
+
+    public static Key ChartEditorToggleKey
+    {
+        get => ReadKey(ChartEditorToggleKeyPreference, Key.F8);
+        set => SaveKey(ChartEditorToggleKeyPreference, value);
+    }
+
+    public static Key GetKey(ChartEditorKeyBinding binding)
+    {
+        // Arrow defaults preserve existing editor controls for players without saved preferences.
+        switch (binding)
+        {
+            case ChartEditorKeyBinding.ToggleEditor:
+                return ChartEditorToggleKey;
+            case ChartEditorKeyBinding.LaneLeft:
+                return ReadKey(LaneLeftKeyPreference, Key.LeftArrow);
+            case ChartEditorKeyBinding.LaneUp:
+                return ReadKey(LaneUpKeyPreference, Key.UpArrow);
+            case ChartEditorKeyBinding.LaneDown:
+                return ReadKey(LaneDownKeyPreference, Key.DownArrow);
+            case ChartEditorKeyBinding.LaneRight:
+                return ReadKey(LaneRightKeyPreference, Key.RightArrow);
+            default:
+                Debug.LogError("Unknown chart editor key binding: " + binding);
+                return Key.None;
+        }
+    }
+
+    public static void SetKey(ChartEditorKeyBinding binding, Key key)
+    {
+        switch (binding)
+        {
+            case ChartEditorKeyBinding.ToggleEditor:
+                ChartEditorToggleKey = key;
+                break;
+            case ChartEditorKeyBinding.LaneLeft:
+                SaveKey(LaneLeftKeyPreference, key);
+                break;
+            case ChartEditorKeyBinding.LaneUp:
+                SaveKey(LaneUpKeyPreference, key);
+                break;
+            case ChartEditorKeyBinding.LaneDown:
+                SaveKey(LaneDownKeyPreference, key);
+                break;
+            case ChartEditorKeyBinding.LaneRight:
+                SaveKey(LaneRightKeyPreference, key);
+                break;
+            default:
+                Debug.LogError("Unknown chart editor key binding: " + binding);
+                break;
+        }
+    }
+
+    private static Key ReadKey(string preference, Key defaultKey)
+    {
+        int savedKey = PlayerPrefs.GetInt(preference, (int)defaultKey);
+        Key key = (Key)savedKey;
+        return Enum.IsDefined(typeof(Key), key) && key != Key.None ? key : defaultKey;
+    }
+
+    private static void SaveKey(string preference, Key key)
+    {
+        if (!Enum.IsDefined(typeof(Key), key) || key == Key.None)
+        {
+            Debug.LogError("A key binding must be a valid keyboard key.");
+            return;
+        }
+
+        PlayerPrefs.SetInt(preference, (int)key);
+        PlayerPrefs.Save();
     }
 }
 
