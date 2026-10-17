@@ -166,6 +166,16 @@ MonoBehaviour:
   menuSelectSound: {fileID: 8300000, guid: 7dfcf73ee8a30ad39b15cfb1db07aa3e, type: 3}
   hoverButtonSound: {fileID: 8300000, guid: e30526a4f27d255aca4aca8bff5096a7, type: 3}
   volumeTestSound: {fileID: 8300000, guid: d561bfc5f18fe076aa1b081e4aec6730, type: 3}
+  songs:
+  - title: Desire Drive Remix
+    audioClip: {fileID: 8300000, guid: 5e4183a4b5c271443a17712536cdc6e9, type: 3}
+    easyChartPath:
+    difficultChartPath:
+  - title: FROL Game Music's 12.5
+    audioClip: {fileID: 8300000, guid: 77c6974175fe1f9e3a7048004dc43f8f, type: 3}
+    easyChartPath:
+    difficultChartPath:
+  gameplaySceneName: PlaceholderGameplay
 --- !u!114 &519420034
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -191,6 +201,7 @@ MonoBehaviour:
   - {fileID: -1099964202738318757, guid: 49759be200bc754eb9af5331b060e638, type: 3}
   bpm: 120
   subdivision: 4
+  editingDifficulty: 0
 --- !u!114 &519420030
 MonoBehaviour:
   m_ObjectHideFlags: 0

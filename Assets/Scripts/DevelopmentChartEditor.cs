@@ -22,6 +22,7 @@ public sealed class DevelopmentChartEditor : MonoBehaviour
     [SerializeField] private Sprite[] laneSprites = new Sprite[LaneCount];
     [SerializeField, Range(1, MaximumBpm)] private int bpm = 120;
     [SerializeField, Range(1, MaximumSubdivision)] private int subdivision = 4;
+    [SerializeField] private ChartDifficulty editingDifficulty = ChartDifficulty.Easy;
 
     private readonly List<ChartNote> notes = new List<ChartNote>();
     // This lookup is derived from beat/lane data and rebuilt when timing settings change.
@@ -311,6 +312,14 @@ public sealed class DevelopmentChartEditor : MonoBehaviour
         if (GUILayout.Button("Load", GUILayout.Width(70f)))
         {
             LoadChart();
+        }
+        if (GUILayout.Button("Easy", GUILayout.Width(65f)))
+        {
+            SetEditingDifficulty(ChartDifficulty.Easy);
+        }
+        if (GUILayout.Button("Difficult", GUILayout.Width(80f)))
+        {
+            SetEditingDifficulty(ChartDifficulty.Difficult);
         }
         if (GUILayout.Button("Rewind 5s & Undo", GUILayout.Width(135f)))
         {
@@ -670,6 +679,22 @@ public sealed class DevelopmentChartEditor : MonoBehaviour
         chartDirty = true;
     }
 
+    private void SetEditingDifficulty(ChartDifficulty value)
+    {
+        if (editingDifficulty == value)
+        {
+            return;
+        }
+
+        if (chartDirty && !SaveChart())
+        {
+            return;
+        }
+
+        editingDifficulty = value;
+        LoadChart();
+    }
+
     /// <summary>
     /// Saves dirty edits before changing songs; a failed save aborts the switch to avoid
     /// replacing the unsaved in-memory chart.
@@ -786,7 +811,7 @@ public sealed class DevelopmentChartEditor : MonoBehaviour
             return;
         }
 
-        string path = GetChartPath();
+        string path = ChartStorage.GetExistingChartPath(SelectedSong, editingDifficulty);
         if (!File.Exists(path))
         {
             statusMessage = "No saved chart for this song yet.";
@@ -867,13 +892,7 @@ public sealed class DevelopmentChartEditor : MonoBehaviour
     /// </summary>
     private string GetChartPath()
     {
-        string songName = SelectedSong != null ? SelectedSong.name : "untitled";
-        foreach (char invalidCharacter in Path.GetInvalidFileNameChars())
-        {
-            songName = songName.Replace(invalidCharacter, '_');
-        }
-
-        return Path.Combine(GetChartDirectory(), songName + ".json");
+        return ChartStorage.GetChartPath(SelectedSong, editingDifficulty);
     }
 
     [Serializable]

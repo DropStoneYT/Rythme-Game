@@ -15,6 +15,8 @@ public sealed class MainMenuDisplay : MonoBehaviour
     [SerializeField] private AudioClip menuSelectSound;
     [SerializeField] private AudioClip hoverButtonSound;
     [SerializeField] private AudioClip volumeTestSound;
+    [SerializeField] private SongDefinition[] songs = new SongDefinition[0];
+    [SerializeField] private string gameplaySceneName = "PlaceholderGameplay";
 
     private Text[] keyBindingTexts;
     private Button[] changeKeyButtons;
@@ -57,10 +59,13 @@ public sealed class MainMenuDisplay : MonoBehaviour
 
         EnsureEventSystem();
         // Create menu buttons
-        CreateMenuImage("Start", startSprite, canvasObject.transform, 300f, false);
+        Button startButton = CreateMenuImage("Start", startSprite, canvasObject.transform, 300f, false);
         CreateMenuImage("Options", optionsSprite, canvasObject.transform, 0f, false);
         CreateMenuImage("Leave", leaveSprite, canvasObject.transform, -300f, true);
         CreateOptionsPanel(canvasObject.transform);
+        SongSelectionMenu songSelectionMenu = canvasObject.AddComponent<SongSelectionMenu>();
+        songSelectionMenu.Initialize(songs, gameplaySceneName, menuAudioSource, menuSelectSound, hoverButtonSound);
+        startButton.onClick.AddListener(songSelectionMenu.Open);
     }
 
     /// <summary>
@@ -397,7 +402,7 @@ public sealed class MainMenuDisplay : MonoBehaviour
         rectTransform.sizeDelta = size;
     }
 
-    private void CreateMenuImage(string name, Sprite sprite, Transform parent, float verticalOffset, bool quitsApplication)
+    private Button CreateMenuImage(string name, Sprite sprite, Transform parent, float verticalOffset, bool quitsApplication)
     {
         var image = CreateImage(name, sprite, parent);
         image.preserveAspect = true;
@@ -419,6 +424,7 @@ public sealed class MainMenuDisplay : MonoBehaviour
         }
 
         WireMenuButton(button, image.gameObject);
+        return button;
     }
 
     private static void EnsureEventSystem()
