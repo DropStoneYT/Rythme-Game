@@ -12,6 +12,8 @@ public sealed class DevelopmentChartEditor : MonoBehaviour
     private const int MaximumSubdivision = 16;
     private const float RowHeight = 32f;
     private const float LaneHeaderWidth = 72f;
+    private static readonly string[] LaneNames = { "Orange Arrow", "RedArrow", "BlueArrow", "GreenArrow" };
+    private static readonly GUIContent EmptyContent = GUIContent.none;
 
     [SerializeField] private AudioSource previewAudioSource;
     [SerializeField] private AudioClip[] songs;
@@ -24,6 +26,9 @@ public sealed class DevelopmentChartEditor : MonoBehaviour
     private readonly List<ChartNote> notes = new List<ChartNote>();
     // This lookup is derived from beat/lane data and rebuilt when timing settings change.
     private readonly HashSet<long> noteCells = new HashSet<long>();
+    private readonly Dictionary<long, List<int>> noteIndicesByCell = new Dictionary<long, List<int>>();
+    private readonly Rect[] laneSpriteUvs = new Rect[LaneCount];
+    private readonly bool[] laneSpriteUvValid = new bool[LaneCount];
     private bool editorOpen;
     private bool chartDirty;
     private bool cursorWasVisible;
@@ -33,6 +38,8 @@ public sealed class DevelopmentChartEditor : MonoBehaviour
     private Vector2 scrollPosition;
     private Rect windowRect;
     private bool windowPositionInitialized;
+    private int cachedTotalSteps;
+    private bool totalStepsDirty = true;
 
     /// <summary>
     /// Returns the selected song only when the serialized song list and index are valid.
@@ -69,6 +76,7 @@ public sealed class DevelopmentChartEditor : MonoBehaviour
         }
 
         previewAudioSource.playOnAwake = false;
+        CacheLaneSpriteUvs();
         SetSelectedSong();
         LoadChart();
     }
@@ -274,6 +282,7 @@ public sealed class DevelopmentChartEditor : MonoBehaviour
                 && parsedBpm >= 1 && parsedBpm <= MaximumBpm && parsedBpm != bpm)
             {
                 bpm = parsedBpm;
+                totalStepsDirty = true;
                 chartDirty = true;
             }
         }
@@ -303,6 +312,10 @@ public sealed class DevelopmentChartEditor : MonoBehaviour
         {
             LoadChart();
         }
+        if (GUILayout.Button("Rewind 5s & Undo", GUILayout.Width(135f)))
+        {
+            RewindFiveSecondsAndUndo();
+        }
 
         GUILayout.FlexibleSpace();
         GUILayout.Label(string.Format(CultureInfo.InvariantCulture, "{0:0.00}s / {1:0.00}s", GetPlaybackTime(), SelectedSong != null ? SelectedSong.length : 0f));
@@ -317,10 +330,9 @@ public sealed class DevelopmentChartEditor : MonoBehaviour
     {
         GUILayout.BeginHorizontal();
         GUILayout.Space(LaneHeaderWidth);
-        string[] laneNames = { "Orange Arrow", "RedArrow", "BlueArrow", "GreenArrow" };
         for (int lane = 0; lane < LaneCount; lane++)
         {
-            GUILayout.Label(laneNames[lane], GUILayout.ExpandWidth(true));
+            GUILayout.Label(LaneNames[lane], GUILayout.ExpandWidth(true));
         }
         GUILayout.EndHorizontal();
 
@@ -340,13 +352,18 @@ public sealed class DevelopmentChartEditor : MonoBehaviour
         scrollPosition = GUI.BeginScrollView(gridRect, scrollPosition, contentRect);
 
         float laneWidth = (contentWidth - LaneHeaderWidth) / LaneCount;
-        for (int step = 0; step < totalSteps; step++)
+        int firstVisibleStep = Mathf.Max(0, Mathf.FloorToInt(scrollPosition.y / RowHeight) - 1);
+        int lastVisibleStep = Mathf.Min(
+            totalSteps - 1,
+            Mathf.CeilToInt((scrollPosition.y + gridRect.height) / RowHeight) + 1);
+        int barLength = subdivision * 4;
+        for (int step = firstVisibleStep; step <= lastVisibleStep; step++)
         {
             float y = step * RowHeight;
-            bool barLine = step % (subdivision * 4) == 0;
+            bool barLine = step % barLength == 0;
             Rect labelRect = new Rect(0f, y, LaneHeaderWidth - 4f, RowHeight - 1f);
             GUI.Box(labelRect, barLine
-                ? "Bar " + (step / (subdivision * 4) + 1).ToString(CultureInfo.InvariantCulture)
+                ? "Bar " + (step / barLength + 1).ToString(CultureInfo.InvariantCulture)
                 : (step / (float)subdivision + 1f).ToString("0.##", CultureInfo.InvariantCulture));
 
             for (int lane = 0; lane < LaneCount; lane++)
@@ -355,10 +372,10 @@ public sealed class DevelopmentChartEditor : MonoBehaviour
                 bool hasNote = HasNote(step, lane);
                 Color oldColor = GUI.color;
                 GUI.color = hasNote ? new Color(0.3f, 0.34f, 0.42f, 1f) : (barLine ? new Color(0.24f, 0.26f, 0.3f, 1f) : new Color(0.17f, 0.19f, 0.22f, 1f));
-                GUI.Box(cellRect, GUIContent.none);
+                GUI.Box(cellRect, EmptyContent);
                 GUI.color = oldColor;
 
-                if (GUI.Button(cellRect, GUIContent.none, GUIStyle.none))
+                if (GUI.Button(cellRect, EmptyContent, GUIStyle.none))
                 {
                     ToggleNote(step, lane);
                 }
@@ -394,15 +411,40 @@ public sealed class DevelopmentChartEditor : MonoBehaviour
         }
 
         Sprite sprite = laneSprites[lane];
-        Rect textureRect = sprite.textureRect;
-        Rect uv = new Rect(
-            textureRect.x / sprite.texture.width,
-            textureRect.y / sprite.texture.height,
-            textureRect.width / sprite.texture.width,
-            textureRect.height / sprite.texture.height);
+        if (!laneSpriteUvValid[lane])
+        {
+            CacheLaneSpriteUvs();
+        }
+
+        Rect uv = laneSpriteUvs[lane];
         float size = Mathf.Min(26f, cellRect.height - 4f);
         Rect iconRect = new Rect(cellRect.x + (cellRect.width - size) * 0.5f, cellRect.y + (cellRect.height - size) * 0.5f, size, size);
         GUI.DrawTextureWithTexCoords(iconRect, sprite.texture, uv, true);
+    }
+
+    /// <summary>
+    /// Caches atlas UVs because sprite geometry does not change while the editor is open.
+    /// </summary>
+    private void CacheLaneSpriteUvs()
+    {
+        for (int lane = 0; lane < LaneCount; lane++)
+        {
+            laneSpriteUvValid[lane] = false;
+            if (laneSprites == null || lane >= laneSprites.Length || laneSprites[lane] == null
+                || laneSprites[lane].texture == null)
+            {
+                continue;
+            }
+
+            Sprite sprite = laneSprites[lane];
+            Rect textureRect = sprite.textureRect;
+            laneSpriteUvs[lane] = new Rect(
+                textureRect.x / sprite.texture.width,
+                textureRect.y / sprite.texture.height,
+                textureRect.width / sprite.texture.width,
+                textureRect.height / sprite.texture.height);
+            laneSpriteUvValid[lane] = true;
+        }
     }
 
     /// <summary>
@@ -414,11 +456,12 @@ public sealed class DevelopmentChartEditor : MonoBehaviour
         long cellKey = GetCellKey(step, lane);
         if (noteCells.Contains(cellKey))
         {
-            for (int i = notes.Count - 1; i >= 0; i--)
+            List<int> indices;
+            if (noteIndicesByCell.TryGetValue(cellKey, out indices))
             {
-                if (notes[i].lane == lane && Mathf.RoundToInt(notes[i].beat * subdivision) == step)
+                for (int i = indices.Count - 1; i >= 0; i--)
                 {
-                    notes.RemoveAt(i);
+                    notes.RemoveAt(indices[i]);
                 }
             }
 
@@ -456,10 +499,21 @@ public sealed class DevelopmentChartEditor : MonoBehaviour
     private void RebuildNoteCellCache()
     {
         noteCells.Clear();
+        noteIndicesByCell.Clear();
         for (int i = 0; i < notes.Count; i++)
         {
-            noteCells.Add(GetCellKey(Mathf.RoundToInt(notes[i].beat * subdivision), notes[i].lane));
+            long cellKey = GetCellKey(Mathf.RoundToInt(notes[i].beat * subdivision), notes[i].lane);
+            noteCells.Add(cellKey);
+            List<int> indices;
+            if (!noteIndicesByCell.TryGetValue(cellKey, out indices))
+            {
+                indices = new List<int>();
+                noteIndicesByCell.Add(cellKey, indices);
+            }
+
+            indices.Add(i);
         }
+        totalStepsDirty = true;
     }
 
     /// <summary>
@@ -468,6 +522,11 @@ public sealed class DevelopmentChartEditor : MonoBehaviour
     /// </summary>
     private int GetTotalSteps()
     {
+        if (!totalStepsDirty)
+        {
+            return cachedTotalSteps;
+        }
+
         int steps = SelectedSong != null
             ? Mathf.CeilToInt(SelectedSong.length * bpm / 60f * subdivision)
             : subdivision * 16;
@@ -477,7 +536,9 @@ public sealed class DevelopmentChartEditor : MonoBehaviour
             steps = Mathf.Max(steps, Mathf.CeilToInt(notes[i].beat * subdivision) + 1);
         }
 
-        return Mathf.Max(steps, 1);
+        cachedTotalSteps = Mathf.Max(steps, 1);
+        totalStepsDirty = false;
+        return cachedTotalSteps;
     }
 
     /// <summary>
@@ -517,6 +578,80 @@ public sealed class DevelopmentChartEditor : MonoBehaviour
         }
 
         previewAudioSource.Play();
+    }
+
+    /// <summary>
+    /// Rewinds the preview and removes only notes whose song timestamps fall in the
+    /// rewound interval. The captured playback state determines whether playback resumes.
+    /// </summary>
+    private void RewindFiveSecondsAndUndo()
+    {
+        if (SelectedSong == null || previewAudioSource == null || previewAudioSource.clip == null)
+        {
+            statusMessage = "Assign a song in the Inspector before rewinding.";
+            return;
+        }
+
+        bool wasPlaying = previewAudioSource.isPlaying;
+        float originalTime = Mathf.Clamp(previewAudioSource.time, 0f, SelectedSong.length);
+        float targetTime = Mathf.Max(0f, originalTime - 5f);
+
+        if (wasPlaying)
+        {
+            previewAudioSource.Pause();
+        }
+
+        int removedCount = RemoveNotesInTimeRange(targetTime, originalTime);
+        previewAudioSource.time = targetTime;
+        if (wasPlaying)
+        {
+            previewAudioSource.Play();
+        }
+
+        if (removedCount == 0)
+        {
+            statusMessage = string.Format(
+                CultureInfo.InvariantCulture,
+                "Rewound to {0:0.00}s; no notes were in the last 5 seconds.",
+                targetTime);
+            return;
+        }
+
+        chartDirty = true;
+        // Use the existing chart persistence path so the JSON shape remains unchanged.
+        if (SaveChart())
+        {
+            statusMessage = string.Format(
+                CultureInfo.InvariantCulture,
+                "Rewound to {0:0.00}s and removed {1} note{2}.",
+                targetTime,
+                removedCount,
+                removedCount == 1 ? string.Empty : "s");
+        }
+    }
+
+    /// <summary>
+    /// Removes notes inclusively by converting their musical beat positions to song time.
+    /// </summary>
+    private int RemoveNotesInTimeRange(float startTime, float endTime)
+    {
+        int removedCount = 0;
+        for (int i = notes.Count - 1; i >= 0; i--)
+        {
+            float noteTime = notes[i].beat * 60f / bpm;
+            if (noteTime >= startTime && noteTime <= endTime)
+            {
+                notes.RemoveAt(i);
+                removedCount++;
+            }
+        }
+
+        if (removedCount > 0)
+        {
+            RebuildNoteCellCache();
+        }
+
+        return removedCount;
     }
 
     /// <summary>
@@ -714,6 +849,8 @@ public sealed class DevelopmentChartEditor : MonoBehaviour
         bpmInput = "120";
         notes.Clear();
         noteCells.Clear();
+        noteIndicesByCell.Clear();
+        totalStepsDirty = true;
         chartDirty = false;
     }
 
