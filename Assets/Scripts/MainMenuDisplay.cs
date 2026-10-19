@@ -5,6 +5,9 @@ using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.UI;
 using UnityEngine.UI;
 
+/// <summary>
+/// Builds the main menu, options panel, and song-selection entry point.
+/// </summary>
 public sealed class MainMenuDisplay : MonoBehaviour
 {
     private const int MenuFontSize = 36;
@@ -478,6 +481,9 @@ public sealed class MainMenuDisplay : MonoBehaviour
     }
 }
 
+/// <summary>
+/// Identifies the configurable editor and lane key bindings.
+/// </summary>
 internal enum ChartEditorKeyBinding
 {
     // These values index the Options UI arrays, so keep their order synchronized with its rows.
@@ -488,6 +494,9 @@ internal enum ChartEditorKeyBinding
     LaneRight
 }
 
+/// <summary>
+/// Persists menu preferences and exposes validated key-binding values.
+/// </summary>
 internal static class GameOptionsSettings
 {
     private const string VolumePreference = "Options.MasterVolume";
@@ -498,9 +507,19 @@ internal static class GameOptionsSettings
     private const string LaneDownKeyPreference = "Options.LaneDownKey";
     private const string LaneRightKeyPreference = "Options.LaneRightKey";
 
+    /// <summary>
+    /// Gets or sets whether the options menu is currently capturing a key.
+    /// </summary>
     public static bool IsCapturingKey { get; set; }
+
+    /// <summary>
+    /// Gets or sets the frame in which a key was captured.
+    /// </summary>
     public static int KeyCapturedFrame { get; set; } = -1;
 
+    /// <summary>
+    /// Gets or sets the persisted master audio volume.
+    /// </summary>
     public static float MasterVolume
     {
         get => Mathf.Clamp01(PlayerPrefs.GetFloat(VolumePreference, 1f));
@@ -511,6 +530,9 @@ internal static class GameOptionsSettings
         }
     }
 
+    /// <summary>
+    /// Gets or sets whether the development chart editor is available.
+    /// </summary>
     public static bool ChartEditorEnabled
     {
         get => PlayerPrefs.GetInt(ChartEditorEnabledPreference, 1) != 0;
@@ -521,12 +543,18 @@ internal static class GameOptionsSettings
         }
     }
 
+    /// <summary>
+    /// Gets or sets the key used to toggle the chart editor.
+    /// </summary>
     public static Key ChartEditorToggleKey
     {
         get => ReadKey(ChartEditorToggleKeyPreference, Key.F8);
         set => SaveKey(ChartEditorToggleKeyPreference, value);
     }
 
+    /// <summary>
+    /// Gets the persisted key for a binding, using the gameplay defaults when unset.
+    /// </summary>
     public static Key GetKey(ChartEditorKeyBinding binding)
     {
         // Arrow defaults preserve existing editor controls for players without saved preferences.
@@ -548,6 +576,9 @@ internal static class GameOptionsSettings
         }
     }
 
+    /// <summary>
+    /// Validates and persists a key for the requested binding.
+    /// </summary>
     public static void SetKey(ChartEditorKeyBinding binding, Key key)
     {
         switch (binding)
@@ -593,6 +624,9 @@ internal static class GameOptionsSettings
     }
 }
 
+/// <summary>
+/// Applies hover scale and sound feedback to a menu button.
+/// </summary>
 public sealed class MenuButtonHover : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler
 {
     private const float HoverScale = 1.12f;
@@ -605,12 +639,18 @@ public sealed class MenuButtonHover : MonoBehaviour, IPointerEnterHandler, IPoin
         originalScale = transform.localScale;
     }
 
+    /// <summary>
+    /// Assigns the audio dependencies used for hover feedback.
+    /// </summary>
     public void Configure(AudioSource audioSource, AudioClip sound)
     {
         menuAudioSource = audioSource;
         hoverSound = sound;
     }
 
+    /// <summary>
+    /// Enlarges the button and plays its hover sound when the pointer enters.
+    /// </summary>
     public void OnPointerEnter(PointerEventData eventData)
     {
         transform.localScale = originalScale * HoverScale;
@@ -620,6 +660,9 @@ public sealed class MenuButtonHover : MonoBehaviour, IPointerEnterHandler, IPoin
         }
     }
 
+    /// <summary>
+    /// Restores the button's original scale when the pointer leaves.
+    /// </summary>
     public void OnPointerExit(PointerEventData eventData)
     {
         transform.localScale = originalScale;

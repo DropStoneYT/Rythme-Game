@@ -2,12 +2,18 @@ using System;
 using System.IO;
 using UnityEngine;
 
+/// <summary>
+/// Supported chart difficulty choices in the song-selection flow.
+/// </summary>
 public enum ChartDifficulty
 {
     Easy,
     Difficult
 }
 
+/// <summary>
+/// Designer-authored song metadata and optional chart paths.
+/// </summary>
 [Serializable]
 public sealed class SongDefinition
 {
@@ -16,16 +22,25 @@ public sealed class SongDefinition
     public string easyChartPath;
     public string difficultChartPath;
 
+    /// <summary>
+    /// Gets the configured title, or the audio clip name when no title was supplied.
+    /// </summary>
     public string DisplayTitle
     {
         get { return string.IsNullOrWhiteSpace(title) && audioClip != null ? audioClip.name : title; }
     }
 }
 
+/// <summary>
+/// Resolves chart locations under persistent storage and supports legacy Easy charts.
+/// </summary>
 public static class ChartStorage
 {
     private const string ChartDirectoryName = "Charts";
 
+    /// <summary>
+    /// Builds the configured or default persistent path for a chart.
+    /// </summary>
     public static string GetChartPath(AudioClip song, ChartDifficulty difficulty, SongDefinition definition = null)
     {
         if (song == null)
@@ -55,12 +70,18 @@ public static class ChartStorage
             songName + "_" + difficulty + ".json");
     }
 
+    /// <summary>
+    /// Determines whether a chart exists for the supplied song and difficulty.
+    /// </summary>
     public static bool Exists(SongDefinition definition, ChartDifficulty difficulty)
     {
         return definition != null && definition.audioClip != null
             && File.Exists(GetExistingChartPath(definition.audioClip, difficulty, definition));
     }
 
+    /// <summary>
+    /// Resolves the preferred chart path and falls back to the legacy Easy filename when present.
+    /// </summary>
     public static string GetExistingChartPath(AudioClip song, ChartDifficulty difficulty, SongDefinition definition = null)
     {
         string difficultyPath = GetChartPath(song, difficulty, definition);

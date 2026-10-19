@@ -168,11 +168,11 @@ MonoBehaviour:
   volumeTestSound: {fileID: 8300000, guid: d561bfc5f18fe076aa1b081e4aec6730, type: 3}
   songs:
   - title: Desire Drive Remix
-    audioClip: {fileID: 8300000, guid: 5e4183a4b5c271443a17712536cdc6e9, type: 3}
+    audioClip: {fileID: 8300000, guid: 77c6974175fe1f9e3a7048004dc43f8f, type: 3}
     easyChartPath:
     difficultChartPath:
   - title: FROL Game Music's 12.5
-    audioClip: {fileID: 8300000, guid: 77c6974175fe1f9e3a7048004dc43f8f, type: 3}
+    audioClip: {fileID: 8300000, guid: 5e4183a4b5c271443a17712536cdc6e9, type: 3}
     easyChartPath:
     difficultChartPath:
   gameplaySceneName: PlaceholderGameplay

@@ -5,6 +5,9 @@ using System.IO;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
+/// <summary>
+/// Provides the in-game chart authoring window for creating and editing song charts.
+/// </summary>
 public sealed class DevelopmentChartEditor : MonoBehaviour
 {
     private const int LaneCount = 4;
@@ -895,6 +898,9 @@ public sealed class DevelopmentChartEditor : MonoBehaviour
         return ChartStorage.GetChartPath(SelectedSong, editingDifficulty);
     }
 
+    /// <summary>
+    /// Serializable chart metadata used by the editor's JSON files.
+    /// </summary>
     [Serializable]
     private sealed class ChartData
     {
@@ -903,6 +909,9 @@ public sealed class DevelopmentChartEditor : MonoBehaviour
         public List<ChartNote> notes;
     }
 
+    /// <summary>
+    /// Serializable beat and lane coordinates used by an editor chart.
+    /// </summary>
     [Serializable]
     private sealed class ChartNote
     {

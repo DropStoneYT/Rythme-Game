@@ -3,6 +3,9 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
+/// <summary>
+/// Builds and controls the song and difficulty selection screens.
+/// </summary>
 public sealed class SongSelectionMenu : MonoBehaviour
 {
     private const int FontSize = 36;
@@ -23,6 +26,9 @@ public sealed class SongSelectionMenu : MonoBehaviour
     private Text messageLabel;
     private SongDefinition selectedSong;
 
+    /// <summary>
+    /// Supplies menu content, scene routing, and UI audio dependencies before first use.
+    /// </summary>
     public void Initialize(
         SongDefinition[] definitions,
         string targetGameplayScene,
@@ -39,6 +45,9 @@ public sealed class SongSelectionMenu : MonoBehaviour
         panel.SetActive(false);
     }
 
+    /// <summary>
+    /// Opens the song list and resets the selection sub-pages.
+    /// </summary>
     public void Open()
     {
         if (panel == null)
@@ -78,8 +87,12 @@ public sealed class SongSelectionMenu : MonoBehaviour
         messagePage = new GameObject("Missing Chart Message", typeof(RectTransform));
         messagePage.transform.SetParent(card.transform, false);
         SetCenteredRect(messagePage.GetComponent<RectTransform>(), Vector2.zero, new Vector2(900f, 400f));
+        Image messageBackground = CreateImage("Message Background", messagePage.transform,
+            new Color(0.055f, 0.07f, 0.12f, 1f), true);
+        StretchToParent(messageBackground.rectTransform);
         messageLabel = CreateLabel("Message", string.Empty, messagePage.transform, new Vector2(0f, 50f), new Vector2(800f, 100f), 36);
         CreateTextButton("Message Close", "Close", messagePage.transform, new Vector2(0f, -100f), new Vector2(220f, 60f), () => messagePage.SetActive(false));
+        messagePage.SetActive(false);
     }
 
     private void CreateSongList(Transform parent)
@@ -159,7 +172,7 @@ public sealed class SongSelectionMenu : MonoBehaviour
         }
         if (!Application.CanStreamedLevelBeLoaded(gameplaySceneName))
         {
-            ShowMessage("Add the gameplay scene to Build Settings before starting.");
+            ShowMessage("The gameplay scene is not available in Build Settings:\n" + gameplaySceneName);
             return;
         }
 
