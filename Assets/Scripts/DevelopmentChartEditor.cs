@@ -362,52 +362,56 @@ public sealed class DevelopmentChartEditor : MonoBehaviour
 
         Rect contentRect = new Rect(0f, 0f, contentWidth, contentHeight);
         scrollPosition = GUI.BeginScrollView(gridRect, scrollPosition, contentRect);
-
-        float laneWidth = (contentWidth - LaneHeaderWidth) / LaneCount;
-        int firstVisibleStep = Mathf.Max(0, Mathf.FloorToInt(scrollPosition.y / RowHeight) - 1);
-        int lastVisibleStep = Mathf.Min(
-            totalSteps - 1,
-            Mathf.CeilToInt((scrollPosition.y + gridRect.height) / RowHeight) + 1);
-        int barLength = subdivision * 4;
-        for (int step = firstVisibleStep; step <= lastVisibleStep; step++)
+        try
         {
-            float y = step * RowHeight;
-            bool barLine = step % barLength == 0;
-            Rect labelRect = new Rect(0f, y, LaneHeaderWidth - 4f, RowHeight - 1f);
-            GUI.Box(labelRect, barLine
-                ? "Bar " + (step / barLength + 1).ToString(CultureInfo.InvariantCulture)
-                : (step / (float)subdivision + 1f).ToString("0.##", CultureInfo.InvariantCulture));
-
-            for (int lane = 0; lane < LaneCount; lane++)
+            float laneWidth = (contentWidth - LaneHeaderWidth) / LaneCount;
+            int firstVisibleStep = Mathf.Max(0, Mathf.FloorToInt(scrollPosition.y / RowHeight) - 1);
+            int lastVisibleStep = Mathf.Min(
+                totalSteps - 1,
+                Mathf.CeilToInt((scrollPosition.y + gridRect.height) / RowHeight) + 1);
+            int barLength = subdivision * 4;
+            for (int step = firstVisibleStep; step <= lastVisibleStep; step++)
             {
-                Rect cellRect = new Rect(LaneHeaderWidth + lane * laneWidth, y, laneWidth - 2f, RowHeight - 1f);
-                bool hasNote = HasNote(step, lane);
-                Color oldColor = GUI.color;
-                GUI.color = hasNote ? new Color(0.3f, 0.34f, 0.42f, 1f) : (barLine ? new Color(0.24f, 0.26f, 0.3f, 1f) : new Color(0.17f, 0.19f, 0.22f, 1f));
-                GUI.Box(cellRect, EmptyContent);
-                GUI.color = oldColor;
+                float y = step * RowHeight;
+                bool barLine = step % barLength == 0;
+                Rect labelRect = new Rect(0f, y, LaneHeaderWidth - 4f, RowHeight - 1f);
+                GUI.Box(labelRect, barLine
+                    ? "Bar " + (step / barLength + 1).ToString(CultureInfo.InvariantCulture)
+                    : (step / (float)subdivision + 1f).ToString("0.##", CultureInfo.InvariantCulture));
 
-                if (GUI.Button(cellRect, EmptyContent, GUIStyle.none))
+                for (int lane = 0; lane < LaneCount; lane++)
                 {
-                    ToggleNote(step, lane);
-                }
+                    Rect cellRect = new Rect(LaneHeaderWidth + lane * laneWidth, y, laneWidth - 2f, RowHeight - 1f);
+                    bool hasNote = HasNote(step, lane);
+                    Color oldColor = GUI.color;
+                    GUI.color = hasNote ? new Color(0.3f, 0.34f, 0.42f, 1f) : (barLine ? new Color(0.24f, 0.26f, 0.3f, 1f) : new Color(0.17f, 0.19f, 0.22f, 1f));
+                    GUI.Box(cellRect, EmptyContent);
+                    GUI.color = oldColor;
 
-                if (hasNote)
-                {
-                    DrawLaneSprite(lane, cellRect);
+                    if (GUI.Button(cellRect, EmptyContent, GUIStyle.none))
+                    {
+                        ToggleNote(step, lane);
+                    }
+
+                    if (hasNote)
+                    {
+                        DrawLaneSprite(lane, cellRect);
+                    }
                 }
             }
-        }
 
-        if (SelectedSong != null && playbackStep <= totalSteps)
+            if (SelectedSong != null && playbackStep <= totalSteps)
+            {
+                Color oldColor = GUI.color;
+                GUI.color = new Color(1f, 0.25f, 0.3f, 0.95f);
+                GUI.DrawTexture(new Rect(LaneHeaderWidth, playbackStep * RowHeight, contentWidth - LaneHeaderWidth, 2f), Texture2D.whiteTexture);
+                GUI.color = oldColor;
+            }
+        }
+        finally
         {
-            Color oldColor = GUI.color;
-            GUI.color = new Color(1f, 0.25f, 0.3f, 0.95f);
-            GUI.DrawTexture(new Rect(LaneHeaderWidth, playbackStep * RowHeight, contentWidth - LaneHeaderWidth, 2f), Texture2D.whiteTexture);
-            GUI.color = oldColor;
+            GUI.EndScrollView();
         }
-
-        GUI.EndScrollView();
     }
 
     /// <summary>
