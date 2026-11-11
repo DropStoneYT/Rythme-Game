@@ -20,7 +20,9 @@ public sealed class RhythmGameplayDisplay : MonoBehaviour
     private const float DifficultNoteSpeedMultiplier = 1.5f;
 
     [Header("Gameplay")]
-    [SerializeField, Range(0.05f, 0.5f)] private float hitWindowSeconds = 0.15f;
+    [SerializeField, Range(0f, 1000f)] private float perfectWindowMilliseconds = 10f;
+    [SerializeField, Range(0f, 1000f)] private float goodWindowMilliseconds = 50f;
+    [SerializeField, Range(0f, 1000f)] private float badWindowMilliseconds = 150f;
     [SerializeField, Range(0.1f, 5f)] private float noteLeadTime = NoteTravelTime;
     [SerializeField] private Sprite[] laneSprites = new Sprite[LaneCount];
     [SerializeField] private Sprite arrowKeySprite;
@@ -35,6 +37,8 @@ public sealed class RhythmGameplayDisplay : MonoBehaviour
     private Canvas canvas;
     private Text missLabel;
     private Text scoreLabel;
+    private Text judgmentLabel;
+    private CanvasGroup judgmentCanvasGroup;
     private Text statusLabel;
     private GameObject creditsPopup;
     private GameObject pauseOverlay;
@@ -53,8 +57,12 @@ public sealed class RhythmGameplayDisplay : MonoBehaviour
     private AudioClip song;
     private double songStartDspTime;
     private int nextNoteIndex;
-    private int hitCount;
+    private int perfectCount;
+    private int goodCount;
+    private int badCount;
     private int missCount;
+    private float score;
+    private float judgmentShownUntil;
     private bool songStarted;
     private bool finished;
     private bool configured;
@@ -78,13 +86,23 @@ public sealed class RhythmGameplayDisplay : MonoBehaviour
         public Image image;
         public float time;
         public int lane;
+        public bool judged;
+    }
+
+    private enum HitJudgment
+    {
+        Perfect,
+        Good,
+        Bad,
+        Missed
     }
 
     /// <summary>
     /// Applies scene-authored sprites, audio, timing, and receptor settings before gameplay starts.
     /// </summary>
-    public void Configure(Sprite[] sprites, Sprite configuredArrowKeySprite, AudioSource source, float configuredHitWindow,
-        float configuredLeadTime, float configuredReceptorScale)
+    public void Configure(Sprite[] sprites, Sprite configuredArrowKeySprite, AudioSource source,
+        float configuredPerfectWindowMilliseconds, float configuredGoodWindowMilliseconds,
+        float configuredBadWindowMilliseconds, float configuredLeadTime, float configuredReceptorScale)
     {
         if (sprites != null && sprites.Length == LaneCount)
         {
@@ -93,12 +111,17 @@ public sealed class RhythmGameplayDisplay : MonoBehaviour
 
         arrowKeySprite = configuredArrowKeySprite;
         audioSource = source;
-        hitWindowSeconds = configuredHitWindow;
+        perfectWindowMilliseconds = configuredPerfectWindowMilliseconds;
+        goodWindowMilliseconds = configuredGoodWindowMilliseconds;
+        badWindowMilliseconds = configuredBadWindowMilliseconds;
         noteLeadTime = configuredLeadTime;
         receptorScale = configuredReceptorScale;
         configured = true;
     }
 
+    /// <summary>
+    /// Builds the gameplay UI, validates timing configuration, and starts the selected chart.
+    /// </summary>
     private void Start()
     {
         if (!configured)
@@ -107,6 +130,11 @@ public sealed class RhythmGameplayDisplay : MonoBehaviour
         }
 
         BuildInterface();
+        if (!HasValidTimingWindows())
+        {
+            ShowError("Timing windows must be ordered Perfect <= Good <= Bad.");
+            return;
+        }
         if (!HasLaneSprites() || arrowKeySprite == null)
         {
             ShowError("Assign four lane sprites and the ArrowKey sprite in the gameplay scene.");
@@ -116,6 +144,9 @@ public sealed class RhythmGameplayDisplay : MonoBehaviour
         LoadSelectedChart();
     }
 
+    /// <summary>
+    /// Advances the DSP-timed chart, input handling, note movement, and song completion state.
+    /// </summary>
     private void Update()
     {
         if (!songStarted || finished)
@@ -167,6 +198,9 @@ public sealed class RhythmGameplayDisplay : MonoBehaviour
         }
     }
 
+    /// <summary>
+    /// Creates the reusable gameplay UI, receptors, score display, and pause controls.
+    /// </summary>
     private void BuildInterface()
     {
         GameObject canvasObject = new GameObject("Gameplay Canvas", typeof(RectTransform), typeof(Canvas),
@@ -199,6 +233,12 @@ public sealed class RhythmGameplayDisplay : MonoBehaviour
         scoreLabel.text = "Score: 0";
         statusLabel.text = string.Empty;
         CreatePauseMenu();
+        judgmentLabel = CreateLabel("Judgment", canvas.transform, new Vector2(360f, ReceptorY), 42);
+        judgmentLabel.alignment = TextAnchor.MiddleCenter;
+        judgmentLabel.fontStyle = FontStyle.Bold;
+        judgmentLabel.gameObject.AddComponent<Outline>().effectColor = Color.black;
+        judgmentCanvasGroup = judgmentLabel.gameObject.AddComponent<CanvasGroup>();
+        judgmentCanvasGroup.alpha = 0f;
     }
 
     /// <summary>
@@ -717,9 +757,9 @@ public sealed class RhythmGameplayDisplay : MonoBehaviour
                 note.image.rectTransform.anchoredPosition.x,
                 Mathf.Lerp(SpawnY, ReceptorY, progress));
 
-            if (songTime - note.time > hitWindowSeconds)
+            if (songTime - note.time > badWindowMilliseconds / 1000f)
             {
-                missCount++;
+                JudgeNote(note, HitJudgment.Missed);
                 RemoveNoteAt(i);
             }
         }
@@ -728,7 +768,7 @@ public sealed class RhythmGameplayDisplay : MonoBehaviour
     }
 
     /// <summary>
-    /// Reads the persisted lane bindings and counts an attempted but unsuccessful lane press as a miss.
+    /// Reads the persisted lane bindings and evaluates each pressed lane against its closest note.
     /// </summary>
     private void ProcessInput(float songTime)
     {
@@ -744,11 +784,7 @@ public sealed class RhythmGameplayDisplay : MonoBehaviour
             ChartEditorKeyBinding binding = (ChartEditorKeyBinding)(lane + 1);
             if (GetKey(keyboard, GameOptionsSettings.GetKey(binding)))
             {
-                if (!TryHitLane(lane, songTime))
-                {
-                    missCount++;
-                    UpdateScoreLabel();
-                }
+                TryHitLane(lane, songTime);
             }
         }
     }
@@ -769,7 +805,7 @@ public sealed class RhythmGameplayDisplay : MonoBehaviour
             }
 
             float distance = Mathf.Abs(note.time - songTime);
-            if (distance <= hitWindowSeconds && distance < closestDistance)
+            if (distance <= badWindowMilliseconds / 1000f && distance < closestDistance)
             {
                 closestDistance = distance;
                 candidateIndex = i;
@@ -781,12 +817,112 @@ public sealed class RhythmGameplayDisplay : MonoBehaviour
             return false;
         }
 
-        hitCount++;
+        RuntimeNote candidate = activeNotes[candidateIndex];
         receptorHighlightUntil[lane] = Time.unscaledTime + 0.1f;
         receptors[lane].color = Color.white;
+        JudgeNote(candidate, GetJudgment(MillisecondsBetween(candidate.time, songTime)));
         RemoveNoteAt(candidateIndex);
-        UpdateScoreLabel();
         return true;
+    }
+
+    /// <summary>
+    /// Applies one score and statistic update, then displays its feedback without allowing a second award.
+    /// </summary>
+    private void JudgeNote(RuntimeNote note, HitJudgment judgment)
+    {
+        if (note.judged)
+        {
+            return;
+        }
+
+        note.judged = true;
+        switch (judgment)
+        {
+            case HitJudgment.Perfect:
+                perfectCount++;
+                score += 3f;
+                break;
+            case HitJudgment.Good:
+                goodCount++;
+                score += 1f;
+                break;
+            case HitJudgment.Bad:
+                badCount++;
+                score += 0.5f;
+                break;
+            case HitJudgment.Missed:
+                missCount++;
+                score -= 1f;
+                break;
+        }
+
+        ShowJudgment(judgment);
+        UpdateScoreLabel();
+    }
+
+    /// <summary>
+    /// Converts the DSP-clock difference to milliseconds using an absolute early/late offset.
+    /// </summary>
+    private static float MillisecondsBetween(float scheduledTime, float actualTime)
+    {
+        return Mathf.Abs(actualTime - scheduledTime) * 1000f;
+    }
+
+    /// <summary>
+    /// Selects the best configured judgment for a timing difference.
+    /// </summary>
+    private HitJudgment GetJudgment(float differenceMilliseconds)
+    {
+        if (differenceMilliseconds <= perfectWindowMilliseconds)
+        {
+            return HitJudgment.Perfect;
+        }
+
+        if (differenceMilliseconds <= goodWindowMilliseconds)
+        {
+            return HitJudgment.Good;
+        }
+
+        return HitJudgment.Bad;
+    }
+
+    /// <summary>
+    /// Shows one reusable, color-coded judgment label and starts its brief fade.
+    /// </summary>
+    private void ShowJudgment(HitJudgment judgment)
+    {
+        judgmentLabel.text = GetJudgmentText(judgment);
+        judgmentLabel.color = GetJudgmentColor(judgment);
+        judgmentCanvasGroup.alpha = 1f;
+        judgmentShownUntil = Time.unscaledTime + 0.75f;
+    }
+
+    /// <summary>
+    /// Returns the display text for a judgment.
+    /// </summary>
+    private static string GetJudgmentText(HitJudgment judgment)
+    {
+        switch (judgment)
+        {
+            case HitJudgment.Perfect: return "Perfect!";
+            case HitJudgment.Good: return "Good!";
+            case HitJudgment.Bad: return "Bad...";
+            default: return "Missed...";
+        }
+    }
+
+    /// <summary>
+    /// Returns the readable feedback color associated with a judgment.
+    /// </summary>
+    private static Color GetJudgmentColor(HitJudgment judgment)
+    {
+        switch (judgment)
+        {
+            case HitJudgment.Perfect: return new Color(0.35f, 1f, 0.65f);
+            case HitJudgment.Good: return new Color(0.4f, 0.8f, 1f);
+            case HitJudgment.Bad: return new Color(1f, 0.75f, 0.25f);
+            default: return new Color(1f, 0.35f, 0.35f);
+        }
     }
 
     private void RemoveNoteAt(int index)
@@ -815,6 +951,16 @@ public sealed class RhythmGameplayDisplay : MonoBehaviour
     }
 
     /// <summary>
+    /// Confirms that the configured windows produce an unambiguous judgment order.
+    /// </summary>
+    private bool HasValidTimingWindows()
+    {
+        return perfectWindowMilliseconds >= 0f
+            && perfectWindowMilliseconds <= goodWindowMilliseconds
+            && goodWindowMilliseconds <= badWindowMilliseconds;
+    }
+
+    /// <summary>
     /// Displays the completion message and creates the button for returning to the title scene.
     /// </summary>
     private void FinishSong(string message)
@@ -840,10 +986,13 @@ public sealed class RhythmGameplayDisplay : MonoBehaviour
         }
     }
 
+    /// <summary>
+    /// Refreshes the persistent score and judgment statistics shown during gameplay.
+    /// </summary>
     private void UpdateScoreLabel()
     {
         missLabel.text = "Misses: " + missCount;
-        scoreLabel.text = "Score: " + hitCount;
+        scoreLabel.text = "Score: " + score.ToString("0.##");
     }
 
     /// <summary>
@@ -898,6 +1047,9 @@ public sealed class RhythmGameplayDisplay : MonoBehaviour
         eventSystemObject.AddComponent<InputSystemUIInputModule>();
     }
 
+    /// <summary>
+    /// Restores receptor colors and fades the reusable judgment label using unscaled UI time.
+    /// </summary>
     private void LateUpdate()
     {
         for (int lane = 0; lane < LaneCount; lane++)
@@ -906,6 +1058,12 @@ public sealed class RhythmGameplayDisplay : MonoBehaviour
             {
                 receptors[lane].color = Color.white;
             }
+        }
+
+        if (judgmentCanvasGroup != null && Time.unscaledTime >= judgmentShownUntil)
+        {
+            float fadeProgress = Mathf.Clamp01((Time.unscaledTime - judgmentShownUntil) / 0.35f);
+            judgmentCanvasGroup.alpha = 1f - fadeProgress;
         }
     }
 

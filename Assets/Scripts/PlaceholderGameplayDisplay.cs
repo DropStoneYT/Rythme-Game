@@ -9,7 +9,10 @@ public sealed class PlaceholderGameplayDisplay : MonoBehaviour
     [SerializeField] private Sprite[] laneSprites = new Sprite[4];
     [SerializeField] private Sprite arrowKeySprite;
     [SerializeField] private AudioSource audioSource;
-    [SerializeField, Range(0.05f, 0.5f)] private float hitWindowSeconds = 0.15f;
+    [Header("Hit Timing (milliseconds)")]
+    [SerializeField, Range(0f, 1000f)] private float perfectWindowMilliseconds = 10f;
+    [SerializeField, Range(0f, 1000f)] private float goodWindowMilliseconds = 50f;
+    [SerializeField, Range(0f, 1000f)] private float badWindowMilliseconds = 150f;
     [SerializeField, Range(0.1f, 5f)] private float noteLeadTime = 2f;
     [SerializeField] private float receptorScale = 1f;
 
@@ -24,6 +27,7 @@ public sealed class PlaceholderGameplayDisplay : MonoBehaviour
             gameplay = gameObject.AddComponent<RhythmGameplayDisplay>();
         }
 
-        gameplay.Configure(laneSprites, arrowKeySprite, audioSource, hitWindowSeconds, noteLeadTime, receptorScale);
+        gameplay.Configure(laneSprites, arrowKeySprite, audioSource, perfectWindowMilliseconds,
+            goodWindowMilliseconds, badWindowMilliseconds, noteLeadTime, receptorScale);
     }
 }
