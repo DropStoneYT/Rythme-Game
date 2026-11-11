@@ -148,11 +148,11 @@ public sealed class DevelopmentChartEditor : MonoBehaviour
         }
         if (WasKeyPressed(keyboard, GameOptionsSettings.GetKey(ChartEditorKeyBinding.LaneUp)))
         {
-            ToggleNote(step, 1);
+            ToggleNote(step, 2);
         }
         if (WasKeyPressed(keyboard, GameOptionsSettings.GetKey(ChartEditorKeyBinding.LaneDown)))
         {
-            ToggleNote(step, 2);
+            ToggleNote(step, 1);
         }
         if (WasKeyPressed(keyboard, GameOptionsSettings.GetKey(ChartEditorKeyBinding.LaneRight)))
         {

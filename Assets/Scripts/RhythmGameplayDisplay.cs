@@ -18,6 +18,8 @@ public sealed class RhythmGameplayDisplay : MonoBehaviour
     private const float LaneSpacing = 150f;
     private const float NoteTravelTime = 2f;
     private const float DifficultNoteSpeedMultiplier = 1.5f;
+    private const float ReceptorPulseDuration = 0.4f;
+    private const float ReceptorPulseScale = 1.25f;
 
     [Header("Gameplay")]
     [SerializeField, Range(0f, 1000f)] private float perfectWindowMilliseconds = 10f;
@@ -34,6 +36,8 @@ public sealed class RhythmGameplayDisplay : MonoBehaviour
     private readonly List<Image> notePool = new List<Image>();
     private readonly Image[] receptors = new Image[LaneCount];
     private readonly float[] receptorHighlightUntil = new float[LaneCount];
+    private readonly float[] receptorPulseStartedAt = new float[LaneCount];
+    private readonly bool[] receptorPulseActive = new bool[LaneCount];
     private Canvas canvas;
     private Text missLabel;
     private Text scoreLabel;
@@ -78,6 +82,19 @@ public sealed class RhythmGameplayDisplay : MonoBehaviour
             return SongSelectionState.SelectedDifficulty == ChartDifficulty.Difficult
                 ? noteLeadTime / DifficultNoteSpeedMultiplier
                 : noteLeadTime;
+        }
+    }
+
+    /// <summary>
+    /// Returns the receptor pulse duration, shortened for difficult charts to match their faster animation speed.
+    /// </summary>
+    private float ActiveReceptorPulseDuration
+    {
+        get
+        {
+            return SongSelectionState.SelectedDifficulty == ChartDifficulty.Difficult
+                ? ReceptorPulseDuration / DifficultNoteSpeedMultiplier
+                : ReceptorPulseDuration;
         }
     }
 
@@ -768,7 +785,7 @@ public sealed class RhythmGameplayDisplay : MonoBehaviour
     }
 
     /// <summary>
-    /// Reads the persisted lane bindings and evaluates each pressed lane against its closest note.
+    /// Reads the persisted lane bindings, pulses the pressed lane, and evaluates it against its closest note.
     /// </summary>
     private void ProcessInput(float songTime)
     {
@@ -784,9 +801,19 @@ public sealed class RhythmGameplayDisplay : MonoBehaviour
             ChartEditorKeyBinding binding = (ChartEditorKeyBinding)(lane + 1);
             if (GetKey(keyboard, GameOptionsSettings.GetKey(binding)))
             {
+                PulseReceptor(lane);
                 TryHitLane(lane, songTime);
             }
         }
+    }
+
+    /// <summary>
+    /// Starts a short scale pulse on the receptor assigned to the pressed lane.
+    /// </summary>
+    private void PulseReceptor(int lane)
+    {
+        receptorPulseStartedAt[lane] = Time.unscaledTime;
+        receptorPulseActive[lane] = true;
     }
 
     /// <summary>
@@ -1057,6 +1084,21 @@ public sealed class RhythmGameplayDisplay : MonoBehaviour
             if (Time.unscaledTime > receptorHighlightUntil[lane])
             {
                 receptors[lane].color = Color.white;
+            }
+
+            if (receptorPulseActive[lane])
+            {
+                float progress = (Time.unscaledTime - receptorPulseStartedAt[lane]) / ActiveReceptorPulseDuration;
+                if (progress >= 1f)
+                {
+                    receptorPulseActive[lane] = false;
+                    receptors[lane].rectTransform.localScale = Vector3.one * receptorScale;
+                }
+                else
+                {
+                    float pulse = 1f + Mathf.Sin(progress * Mathf.PI) * (ReceptorPulseScale - 1f);
+                    receptors[lane].rectTransform.localScale = Vector3.one * (receptorScale * pulse);
+                }
             }
         }
 
