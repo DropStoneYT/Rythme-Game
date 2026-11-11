@@ -17,6 +17,7 @@ public sealed class RhythmGameplayDisplay : MonoBehaviour
     private const float SpawnY = -620f;
     private const float LaneSpacing = 150f;
     private const float NoteTravelTime = 2f;
+    private const float DifficultNoteSpeedMultiplier = 1.5f;
 
     [Header("Gameplay")]
     [SerializeField, Range(0.05f, 0.5f)] private float hitWindowSeconds = 0.15f;
@@ -57,6 +58,20 @@ public sealed class RhythmGameplayDisplay : MonoBehaviour
     private bool songStarted;
     private bool finished;
     private bool configured;
+
+    /// <summary>
+    /// Returns the configured travel duration, shortened for difficult charts without changing
+    /// the chart timestamps or the spawn and receptor positions.
+    /// </summary>
+    private float ActiveNoteLeadTime
+    {
+        get
+        {
+            return SongSelectionState.SelectedDifficulty == ChartDifficulty.Difficult
+                ? noteLeadTime / DifficultNoteSpeedMultiplier
+                : noteLeadTime;
+        }
+    }
 
     private sealed class RuntimeNote
     {
@@ -659,13 +674,17 @@ public sealed class RhythmGameplayDisplay : MonoBehaviour
         return true;
     }
 
+    /// <summary>
+    /// Spawns notes at their unchanged chart timestamps using the difficulty-specific travel
+    /// duration while preserving each note's lane position.
+    /// </summary>
     private void SpawnDueNotes(float songTime)
     {
         while (nextNoteIndex < chart.notes.Count)
         {
             RhythmChartNote chartNote = chart.notes[nextNoteIndex];
             float noteTime = chartNote.beat * 60f / chart.bpm;
-            if (noteTime - songTime > noteLeadTime)
+            if (noteTime - songTime > ActiveNoteLeadTime)
             {
                 break;
             }
@@ -685,12 +704,15 @@ public sealed class RhythmGameplayDisplay : MonoBehaviour
         }
     }
 
+    /// <summary>
+    /// Updates note movement between the unchanged spawn and receptor positions.
+    /// </summary>
     private void UpdateActiveNotes(float songTime)
     {
         for (int i = activeNotes.Count - 1; i >= 0; i--)
         {
             RuntimeNote note = activeNotes[i];
-            float progress = 1f - (note.time - songTime) / noteLeadTime;
+            float progress = 1f - (note.time - songTime) / ActiveNoteLeadTime;
             note.image.rectTransform.anchoredPosition = new Vector2(
                 note.image.rectTransform.anchoredPosition.x,
                 Mathf.Lerp(SpawnY, ReceptorY, progress));
@@ -784,10 +806,13 @@ public sealed class RhythmGameplayDisplay : MonoBehaviour
         return Mathf.Max(0f, (float)(AudioSettings.dspTime - songStartDspTime));
     }
 
+    /// <summary>
+    /// Displays the completion message and creates the button for returning to the title scene.
+    /// </summary>
     private void FinishSong(string message)
     {
         finished = true;
-        statusLabel.text = message + "\nScore: " + hitCount + "   Misses: " + missCount;
+        statusLabel.text = message;
         ClearActiveNotes();
         CreateExitButton();
     }

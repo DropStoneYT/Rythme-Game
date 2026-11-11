@@ -44,6 +44,9 @@ public sealed class DevelopmentChartEditor : MonoBehaviour
     private bool windowPositionInitialized;
     private int cachedTotalSteps;
     private bool totalStepsDirty = true;
+    private bool hasPendingRewindGraceInterval;
+    private float pendingRewindGraceStartTime;
+    private float pendingRewindGraceEndTime;
 
     /// <summary>
     /// Returns the selected song only when the serialized song list and index are valid.
@@ -324,9 +327,9 @@ public sealed class DevelopmentChartEditor : MonoBehaviour
         {
             SetEditingDifficulty(ChartDifficulty.Difficult);
         }
-        if (GUILayout.Button("Rewind 5s & Undo", GUILayout.Width(135f)))
+        if (GUILayout.Button("Rewind 6s & Undo 5s", GUILayout.Width(150f)))
         {
-            RewindFiveSecondsAndUndo();
+            RewindSixSecondsAndUndoFiveSeconds();
         }
 
         GUILayout.FlexibleSpace();
@@ -597,10 +600,11 @@ public sealed class DevelopmentChartEditor : MonoBehaviour
     }
 
     /// <summary>
-    /// Rewinds the preview and removes only notes whose song timestamps fall in the
-    /// rewound interval. The captured playback state determines whether playback resumes.
+    /// Rewinds the preview by six seconds while removing notes only from the final five
+    /// seconds of that interval, leaving one second for the player to enter notes. A
+    /// consecutive rewind also removes the grace interval left by the previous rewind.
     /// </summary>
-    private void RewindFiveSecondsAndUndo()
+    private void RewindSixSecondsAndUndoFiveSeconds()
     {
         if (SelectedSong == null || previewAudioSource == null || previewAudioSource.clip == null)
         {
@@ -610,14 +614,24 @@ public sealed class DevelopmentChartEditor : MonoBehaviour
 
         bool wasPlaying = previewAudioSource.isPlaying;
         float originalTime = Mathf.Clamp(previewAudioSource.time, 0f, SelectedSong.length);
-        float targetTime = Mathf.Max(0f, originalTime - 5f);
+        float targetTime = Mathf.Max(0f, originalTime - 6f);
+        float undoStartTime = Mathf.Max(0f, originalTime - 5f);
 
         if (wasPlaying)
         {
             previewAudioSource.Pause();
         }
 
-        int removedCount = RemoveNotesInTimeRange(targetTime, originalTime);
+        int removedCount = RemoveNotesInTimeRange(undoStartTime, originalTime);
+        if (hasPendingRewindGraceInterval
+            && Mathf.Abs(originalTime - pendingRewindGraceStartTime) <= 0.01f)
+        {
+            removedCount += RemoveNotesInTimeRange(pendingRewindGraceStartTime, pendingRewindGraceEndTime);
+        }
+
+        pendingRewindGraceStartTime = targetTime;
+        pendingRewindGraceEndTime = undoStartTime;
+        hasPendingRewindGraceInterval = true;
         previewAudioSource.time = targetTime;
         if (wasPlaying)
         {
