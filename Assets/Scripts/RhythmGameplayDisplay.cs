@@ -728,7 +728,7 @@ public sealed class RhythmGameplayDisplay : MonoBehaviour
     }
 
     /// <summary>
-    /// Reads the persisted lane bindings and evaluates gameplay input against the DSP-timed song position.
+    /// Reads the persisted lane bindings and counts an attempted but unsuccessful lane press as a miss.
     /// </summary>
     private void ProcessInput(float songTime)
     {
@@ -744,12 +744,19 @@ public sealed class RhythmGameplayDisplay : MonoBehaviour
             ChartEditorKeyBinding binding = (ChartEditorKeyBinding)(lane + 1);
             if (GetKey(keyboard, GameOptionsSettings.GetKey(binding)))
             {
-                TryHitLane(lane, songTime);
+                if (!TryHitLane(lane, songTime))
+                {
+                    missCount++;
+                    UpdateScoreLabel();
+                }
             }
         }
     }
 
-    private void TryHitLane(int lane, float songTime)
+    /// <summary>
+    /// Attempts to hit the closest note in the pressed lane and reports whether it succeeded.
+    /// </summary>
+    private bool TryHitLane(int lane, float songTime)
     {
         int candidateIndex = -1;
         float closestDistance = float.MaxValue;
@@ -771,7 +778,7 @@ public sealed class RhythmGameplayDisplay : MonoBehaviour
 
         if (candidateIndex < 0)
         {
-            return;
+            return false;
         }
 
         hitCount++;
@@ -779,6 +786,7 @@ public sealed class RhythmGameplayDisplay : MonoBehaviour
         receptors[lane].color = Color.white;
         RemoveNoteAt(candidateIndex);
         UpdateScoreLabel();
+        return true;
     }
 
     private void RemoveNoteAt(int index)
