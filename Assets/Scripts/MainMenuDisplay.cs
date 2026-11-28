@@ -15,6 +15,8 @@ public sealed class MainMenuDisplay : MonoBehaviour
     [SerializeField] private Sprite startSprite;
     [SerializeField] private Sprite optionsSprite;
     [SerializeField] private Sprite leaveSprite;
+    [SerializeField] private Sprite gensokyosBandSprite;
+    [SerializeField] private Sprite fumoSprite;
     [SerializeField] private AudioClip menuSelectSound;
     [SerializeField] private AudioClip hoverButtonSound;
     [SerializeField] private AudioClip volumeTestSound;
@@ -59,6 +61,7 @@ public sealed class MainMenuDisplay : MonoBehaviour
         var background = CreateImage("Background", null, canvasObject.transform);
         background.color = new Color(0.055f, 0.07f, 0.12f, 1f);
         StretchToParent(background.rectTransform);
+        CreateTopRightDecorations(canvasObject.transform);
 
         EnsureEventSystem();
         // Create menu buttons
@@ -428,6 +431,34 @@ public sealed class MainMenuDisplay : MonoBehaviour
 
         WireMenuButton(button, image.gameObject);
         return button;
+    }
+
+    /// <summary>
+    /// Creates the decorative Gensokyo's Band title and Fumo artwork in the top-right corner.
+    /// </summary>
+    private void CreateTopRightDecorations(Transform parent)
+    {
+        if (gensokyosBandSprite != null)
+        {
+            var title = CreateImage("Gensokyos Band Title", gensokyosBandSprite, parent);
+            title.preserveAspect = true;
+            SetCenteredRect(title.rectTransform, new Vector2(650f, 330f), new Vector2(620f, 460f));
+        }
+        else
+        {
+            Debug.LogError("The Gensokyo's Band title sprite is not assigned on MainMenuDisplay.", this);
+        }
+
+        if (fumoSprite != null)
+        {
+            var fumo = CreateImage("Fumo", fumoSprite, parent);
+            fumo.preserveAspect = true;
+            SetCenteredRect(fumo.rectTransform, new Vector2(650f, -120f), new Vector2(420f, 735f));
+        }
+        else
+        {
+            Debug.LogError("The Fumo sprite is not assigned on MainMenuDisplay.", this);
+        }
     }
 
     private static void EnsureEventSystem()
