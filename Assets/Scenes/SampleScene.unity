@@ -168,6 +168,7 @@ MonoBehaviour:
   menuSelectSound: {fileID: 8300000, guid: 7dfcf73ee8a30ad39b15cfb1db07aa3e, type: 3}
   hoverButtonSound: {fileID: 8300000, guid: e30526a4f27d255aca4aca8bff5096a7, type: 3}
   volumeTestSound: {fileID: 8300000, guid: d561bfc5f18fe076aa1b081e4aec6730, type: 3}
+  menuBackgroundMusic: {fileID: 8300000, guid: d7fa89035aefdde9da049ab968438875, type: 3}
   songs:
   - title: Desire Drive Remix
     audioClip: {fileID: 8300000, guid: 77c6974175fe1f9e3a7048004dc43f8f, type: 3}

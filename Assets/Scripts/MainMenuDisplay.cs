@@ -20,6 +20,7 @@ public sealed class MainMenuDisplay : MonoBehaviour
     [SerializeField] private AudioClip menuSelectSound;
     [SerializeField] private AudioClip hoverButtonSound;
     [SerializeField] private AudioClip volumeTestSound;
+    [SerializeField] private AudioClip menuBackgroundMusic;
     [SerializeField] private SongDefinition[] songs = new SongDefinition[0];
     [SerializeField] private string gameplaySceneName = "PlaceholderGameplay";
 
@@ -28,7 +29,12 @@ public sealed class MainMenuDisplay : MonoBehaviour
     private bool waitingForKey;
     private ChartEditorKeyBinding activeKeyBinding;
     private AudioSource menuAudioSource;
+    private GameObject creditsPopup;
+    private float creditsPopupUntil;
 
+    /// <summary>
+    /// Initializes menu audio and creates the main menu UI.
+    /// </summary>
     private void Awake()
     {
         AudioListener.volume = GameOptionsSettings.MasterVolume;
@@ -48,6 +54,20 @@ public sealed class MainMenuDisplay : MonoBehaviour
         menuAudioSource.playOnAwake = false;
         menuAudioSource.spatialBlend = 0f;
 
+        if (menuBackgroundMusic == null)
+        {
+            Debug.LogError("Main menu background music is not assigned on MainMenuDisplay.", this);
+        }
+        else
+        {
+            AudioSource backgroundMusicSource = canvasObject.AddComponent<AudioSource>();
+            backgroundMusicSource.playOnAwake = false;
+            backgroundMusicSource.spatialBlend = 0f;
+            backgroundMusicSource.loop = true;
+            backgroundMusicSource.clip = menuBackgroundMusic;
+            backgroundMusicSource.Play();
+        }
+
         if (menuSelectSound == null || hoverButtonSound == null || volumeTestSound == null)
         {
             Debug.LogError("Menu select, hover, and volume test sounds must be assigned on MainMenuDisplay.", this);
@@ -62,6 +82,7 @@ public sealed class MainMenuDisplay : MonoBehaviour
         background.color = new Color(0.055f, 0.07f, 0.12f, 1f);
         StretchToParent(background.rectTransform);
         CreateTopRightDecorations(canvasObject.transform);
+        ShowMenuMusicCredits(canvasObject.transform);
 
         EnsureEventSystem();
         // Create menu buttons
@@ -79,6 +100,11 @@ public sealed class MainMenuDisplay : MonoBehaviour
     /// </summary>
     private void Update()
     {
+        if (creditsPopup != null && Time.unscaledTime >= creditsPopupUntil)
+        {
+            creditsPopup.SetActive(false);
+        }
+
         if (!waitingForKey)
         {
             return;
@@ -103,6 +129,34 @@ public sealed class MainMenuDisplay : MonoBehaviour
                 return;
             }
         }
+    }
+
+    /// <summary>
+    /// Shows the main-menu background music credits in the top-right popup.
+    /// </summary>
+    private void ShowMenuMusicCredits(Transform parent)
+    {
+        Image popupBackground = CreateImage("Credits Popup", null, parent);
+        popupBackground.color = new Color(0.055f, 0.07f, 0.12f, 0.95f);
+        RectTransform popupRect = popupBackground.rectTransform;
+        popupRect.anchorMin = Vector2.one;
+        popupRect.anchorMax = Vector2.one;
+        popupRect.pivot = Vector2.one;
+        popupRect.anchoredPosition = new Vector2(-24f, -24f);
+        popupRect.sizeDelta = new Vector2(430f, 120f);
+
+        Text popupText = CreateLabel(
+            "Credits Popup Text",
+            "Remix creator: RoboticWisp\nOriginal creator: Team Shanghai Alice/ZUN",
+            popupBackground.transform,
+            Vector2.zero,
+            popupRect.sizeDelta - new Vector2(32f, 16f),
+            22,
+            TextAnchor.MiddleRight);
+        popupText.horizontalOverflow = HorizontalWrapMode.Wrap;
+        popupText.verticalOverflow = VerticalWrapMode.Overflow;
+        creditsPopup = popupBackground.gameObject;
+        creditsPopupUntil = Time.unscaledTime + 3f;
     }
 
     /// <summary>
