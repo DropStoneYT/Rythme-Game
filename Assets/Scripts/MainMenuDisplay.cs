@@ -33,7 +33,7 @@ public sealed class MainMenuDisplay : MonoBehaviour
     private float creditsPopupUntil;
 
     /// <summary>
-    /// Initializes menu audio and creates the main menu UI.
+    /// Initializes menu audio, creates the main menu UI, and adds the FPS counter.
     /// </summary>
     private void Awake()
     {
@@ -93,6 +93,7 @@ public sealed class MainMenuDisplay : MonoBehaviour
         SongSelectionMenu songSelectionMenu = canvasObject.AddComponent<SongSelectionMenu>();
         songSelectionMenu.Initialize(songs, gameplaySceneName, menuAudioSource, menuSelectSound, hoverButtonSound);
         startButton.onClick.AddListener(songSelectionMenu.Open);
+        canvasObject.AddComponent<FpsCounterDisplay>();
     }
 
     /// <summary>

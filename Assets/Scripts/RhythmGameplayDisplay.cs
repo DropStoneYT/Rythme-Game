@@ -166,12 +166,13 @@ public sealed class RhythmGameplayDisplay : MonoBehaviour
     /// </summary>
     private void Update()
     {
+        Keyboard keyboard = Keyboard.current;
         if (!songStarted || finished)
         {
             return;
         }
 
-        if (!paused && !resuming && Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame)
+        if (!paused && !resuming && keyboard != null && keyboard.escapeKey.wasPressedThisFrame)
         {
             PauseSong();
             return;
@@ -216,7 +217,7 @@ public sealed class RhythmGameplayDisplay : MonoBehaviour
     }
 
     /// <summary>
-    /// Creates the reusable gameplay UI, receptors, score display, and pause controls.
+    /// Creates the reusable gameplay UI, FPS counter, receptors, score display, and pause controls.
     /// </summary>
     private void BuildInterface()
     {
@@ -256,6 +257,7 @@ public sealed class RhythmGameplayDisplay : MonoBehaviour
         judgmentLabel.gameObject.AddComponent<Outline>().effectColor = Color.black;
         judgmentCanvasGroup = judgmentLabel.gameObject.AddComponent<CanvasGroup>();
         judgmentCanvasGroup.alpha = 0f;
+        canvas.gameObject.AddComponent<FpsCounterDisplay>();
     }
 
     /// <summary>
