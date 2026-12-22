@@ -20,6 +20,7 @@ public sealed class RhythmGameplayDisplay : MonoBehaviour
     private const float DifficultNoteSpeedMultiplier = 1.5f;
     private const float ReceptorPulseDuration = 0.4f;
     private const float ReceptorPulseScale = 1.25f;
+    private const int BackgroundPetalCount = 8;
 
     [Header("Gameplay")]
     [SerializeField, Range(0f, 1000f)] private float perfectWindowMilliseconds = 10f;
@@ -39,6 +40,11 @@ public sealed class RhythmGameplayDisplay : MonoBehaviour
     private readonly float[] receptorPulseStartedAt = new float[LaneCount];
     private readonly bool[] receptorPulseActive = new bool[LaneCount];
     private Canvas canvas;
+    private Sprite gameplayBackgroundSprite;
+    private Texture2D gameplayBackgroundTexture;
+    private Sprite gameplayPetalSprite;
+    private Texture2D gameplayPetalTexture;
+    private BackgroundPetal[] backgroundPetals;
     private Text missLabel;
     private Text scoreLabel;
     private Text judgmentLabel;
@@ -70,6 +76,17 @@ public sealed class RhythmGameplayDisplay : MonoBehaviour
     private bool songStarted;
     private bool finished;
     private bool configured;
+
+    private struct BackgroundPetal
+    {
+        public RectTransform Rect;
+        public Vector2 Position;
+        public float BaseX;
+        public float Phase;
+        public float FallSpeed;
+        public float Sway;
+        public float RotationSpeed;
+    }
 
     /// <summary>
     /// Returns the configured travel duration, shortened for difficult charts without changing
@@ -162,10 +179,12 @@ public sealed class RhythmGameplayDisplay : MonoBehaviour
     }
 
     /// <summary>
-    /// Advances the DSP-timed chart, input handling, note movement, and song completion state.
+    /// Advances gameplay and gently animates the background petals independently of song timing.
     /// </summary>
     private void Update()
     {
+        UpdateBackgroundPetals();
+
         Keyboard keyboard = Keyboard.current;
         if (!songStarted || finished)
         {
@@ -208,11 +227,34 @@ public sealed class RhythmGameplayDisplay : MonoBehaviour
         }
     }
 
+    /// <summary>
+    /// Stops gameplay audio and releases the generated background and petal graphics.
+    /// </summary>
     private void OnDestroy()
     {
         if (audioSource != null)
         {
             audioSource.Stop();
+        }
+
+        if (gameplayBackgroundSprite != null)
+        {
+            Destroy(gameplayBackgroundSprite);
+        }
+
+        if (gameplayBackgroundTexture != null)
+        {
+            Destroy(gameplayBackgroundTexture);
+        }
+
+        if (gameplayPetalSprite != null)
+        {
+            Destroy(gameplayPetalSprite);
+        }
+
+        if (gameplayPetalTexture != null)
+        {
+            Destroy(gameplayPetalTexture);
         }
     }
 
@@ -233,6 +275,8 @@ public sealed class RhythmGameplayDisplay : MonoBehaviour
         scaler.referenceResolution = new Vector2(1280f, 720f);
         scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
         scaler.matchWidthOrHeight = 0.5f;
+
+        CreateGameplayBackground(canvas.transform);
 
         for (int lane = 0; lane < LaneCount; lane++)
         {
@@ -261,18 +305,366 @@ public sealed class RhythmGameplayDisplay : MonoBehaviour
     }
 
     /// <summary>
+    /// Creates a quiet, static forest approach behind the gameplay UI, distinct from the title scene.
+    /// </summary>
+    private void CreateGameplayBackground(Transform parent)
+    {
+        const int width = 512;
+        const int height = 288;
+        gameplayBackgroundTexture = new Texture2D(width, height, TextureFormat.RGBA32, false);
+        gameplayBackgroundTexture.name = "Gameplay Forest Approach";
+        gameplayBackgroundTexture.filterMode = FilterMode.Bilinear;
+        gameplayBackgroundTexture.wrapMode = TextureWrapMode.Clamp;
+
+        Color[] pixels = new Color[width * height];
+        Color upperSky = new Color(0.085f, 0.075f, 0.16f);
+        Color horizonSky = new Color(0.28f, 0.105f, 0.17f);
+        Color lowerSky = new Color(0.12f, 0.055f, 0.105f);
+        for (int y = 0; y < height; y++)
+        {
+            float y01 = y / (float)(height - 1);
+            Color sky = y01 > 0.43f
+                ? Color.Lerp(horizonSky, upperSky, Mathf.InverseLerp(0.43f, 1f, y01))
+                : Color.Lerp(lowerSky, horizonSky, Mathf.InverseLerp(0f, 0.43f, y01));
+            for (int x = 0; x < width; x++)
+            {
+                pixels[y * width + x] = sky;
+            }
+        }
+
+        Color distantForest = new Color(0.12f, 0.055f, 0.105f);
+        DrawGameplayPolygon(pixels, width, height, distantForest,
+            new Vector2(0, 98), new Vector2(34, 118), new Vector2(72, 94),
+            new Vector2(108, 111), new Vector2(146, 91), new Vector2(181, 104),
+            new Vector2(0, 0));
+        DrawGameplayPolygon(pixels, width, height, distantForest,
+            new Vector2(512, 102), new Vector2(480, 122), new Vector2(446, 96),
+            new Vector2(410, 113), new Vector2(374, 92), new Vector2(338, 106),
+            new Vector2(512, 0));
+
+        Color nearForest = new Color(0.045f, 0.032f, 0.066f);
+        DrawGameplayPolygon(pixels, width, height, nearForest,
+            new Vector2(0, 0), new Vector2(0, 210), new Vector2(26, 206),
+            new Vector2(45, 224), new Vector2(64, 218), new Vector2(83, 238),
+            new Vector2(111, 226), new Vector2(136, 244), new Vector2(153, 217),
+            new Vector2(177, 229), new Vector2(198, 202), new Vector2(218, 210),
+            new Vector2(201, 0));
+        DrawGameplayPolygon(pixels, width, height, nearForest,
+            new Vector2(512, 0), new Vector2(512, 218), new Vector2(486, 204),
+            new Vector2(468, 226), new Vector2(443, 216), new Vector2(422, 240),
+            new Vector2(395, 225), new Vector2(372, 244), new Vector2(352, 217),
+            new Vector2(329, 231), new Vector2(308, 202), new Vector2(289, 211),
+            new Vector2(310, 0));
+
+        // The dim path opens the middle of the scene so note lanes remain easy to track.
+        DrawGameplayPolygon(pixels, width, height, new Color(0.095f, 0.055f, 0.09f),
+            new Vector2(210, 0), new Vector2(302, 0), new Vector2(273, 119), new Vector2(239, 119));
+        DrawGameplayPolygon(pixels, width, height, new Color(0.115f, 0.067f, 0.105f),
+            new Vector2(210, 0), new Vector2(222, 42), new Vector2(290, 42), new Vector2(302, 0));
+
+        Color trunk = new Color(0.035f, 0.024f, 0.055f);
+        DrawGameplayRect(pixels, width, height, 28, 130, 39, 253, trunk);
+        DrawGameplayRect(pixels, width, height, 77, 156, 87, 270, trunk);
+        DrawGameplayRect(pixels, width, height, 124, 128, 132, 242, trunk);
+        DrawGameplayRect(pixels, width, height, 378, 137, 386, 249, trunk);
+        DrawGameplayRect(pixels, width, height, 426, 164, 436, 268, trunk);
+        DrawGameplayRect(pixels, width, height, 472, 132, 483, 252, trunk);
+
+        Color branch = new Color(0.06f, 0.035f, 0.072f);
+        DrawGameplayPolygon(pixels, width, height, branch,
+            new Vector2(31, 205), new Vector2(0, 232), new Vector2(0, 242), new Vector2(38, 218),
+            new Vector2(72, 226), new Vector2(99, 251), new Vector2(105, 243), new Vector2(80, 216));
+        DrawGameplayPolygon(pixels, width, height, branch,
+            new Vector2(478, 210), new Vector2(512, 239), new Vector2(512, 248), new Vector2(471, 223),
+            new Vector2(438, 232), new Vector2(410, 256), new Vector2(404, 248), new Vector2(430, 222));
+
+        Color blossom = new Color(0.19f, 0.07f, 0.12f);
+        DrawGameplayCircle(pixels, width, height, 18, 245, 34, blossom);
+        DrawGameplayCircle(pixels, width, height, 70, 260, 28, blossom);
+        DrawGameplayCircle(pixels, width, height, 124, 252, 25, blossom);
+        DrawGameplayCircle(pixels, width, height, 494, 251, 36, blossom);
+        DrawGameplayCircle(pixels, width, height, 442, 264, 28, blossom);
+        DrawGameplayCircle(pixels, width, height, 389, 254, 24, blossom);
+
+        DrawGameplayGlow(pixels, width, height, 96, 58, 34, new Color(0.72f, 0.32f, 0.16f), 0.22f);
+        DrawGameplayGlow(pixels, width, height, 416, 58, 34, new Color(0.72f, 0.32f, 0.16f), 0.22f);
+
+        // Small, dim shrine lanterns sit outside the central play field.
+        Color lantern = new Color(0.45f, 0.18f, 0.11f);
+        DrawGameplayRect(pixels, width, height, 91, 48, 101, 69, lantern);
+        DrawGameplayRect(pixels, width, height, 411, 48, 421, 69, lantern);
+        DrawGameplayPolygon(pixels, width, height, new Color(0.2f, 0.085f, 0.07f),
+            new Vector2(87, 69), new Vector2(105, 69), new Vector2(101, 73), new Vector2(91, 73));
+        DrawGameplayPolygon(pixels, width, height, new Color(0.2f, 0.085f, 0.07f),
+            new Vector2(407, 69), new Vector2(425, 69), new Vector2(421, 73), new Vector2(411, 73));
+        DrawGameplayRect(pixels, width, height, 87, 45, 105, 48, nearForest);
+        DrawGameplayRect(pixels, width, height, 407, 45, 425, 48, nearForest);
+        DrawGameplayRect(pixels, width, height, 94, 51, 96, 65, new Color(0.72f, 0.34f, 0.16f));
+        DrawGameplayRect(pixels, width, height, 414, 51, 416, 65, new Color(0.72f, 0.34f, 0.16f));
+
+        // A tiny distant torii sits at the end of the path, well below the receptor line.
+        Color torii = new Color(0.19f, 0.055f, 0.085f);
+        DrawGameplayRect(pixels, width, height, 244, 69, 247, 86, torii);
+        DrawGameplayRect(pixels, width, height, 265, 69, 268, 86, torii);
+        DrawGameplayPolygon(pixels, width, height, torii,
+            new Vector2(236, 84), new Vector2(276, 84), new Vector2(280, 88),
+            new Vector2(232, 88), new Vector2(239, 91), new Vector2(273, 91));
+        DrawGameplayRect(pixels, width, height, 240, 68, 272, 70, new Color(0.14f, 0.045f, 0.07f));
+
+        // A few restrained stone seams add depth without crossing the main play area.
+        Color pathSeam = new Color(0.13f, 0.075f, 0.11f);
+        DrawGameplayPolygon(pixels, width, height, pathSeam,
+            new Vector2(225, 15), new Vector2(287, 15), new Vector2(286, 17), new Vector2(226, 17));
+        DrawGameplayPolygon(pixels, width, height, pathSeam,
+            new Vector2(230, 29), new Vector2(282, 29), new Vector2(281, 31), new Vector2(231, 31));
+        DrawGameplayPolygon(pixels, width, height, pathSeam,
+            new Vector2(234, 42), new Vector2(278, 42), new Vector2(277, 44), new Vector2(235, 44));
+
+        // Fine bark marks and blossom clusters keep the forest frame from reading as flat silhouettes.
+        Color bark = new Color(0.08f, 0.045f, 0.078f);
+        DrawGameplayRect(pixels, width, height, 33, 155, 34, 196, bark);
+        DrawGameplayRect(pixels, width, height, 81, 183, 82, 229, bark);
+        DrawGameplayRect(pixels, width, height, 127, 153, 128, 208, bark);
+        DrawGameplayRect(pixels, width, height, 381, 159, 382, 218, bark);
+        DrawGameplayRect(pixels, width, height, 430, 188, 431, 237, bark);
+        DrawGameplayRect(pixels, width, height, 476, 154, 477, 204, bark);
+        Color blossomLight = new Color(0.32f, 0.12f, 0.19f);
+        DrawGameplayCircle(pixels, width, height, 40, 254, 4, blossomLight);
+        DrawGameplayCircle(pixels, width, height, 61, 242, 3, blossomLight);
+        DrawGameplayCircle(pixels, width, height, 105, 263, 4, blossomLight);
+        DrawGameplayCircle(pixels, width, height, 465, 249, 4, blossomLight);
+        DrawGameplayCircle(pixels, width, height, 449, 267, 3, blossomLight);
+        DrawGameplayCircle(pixels, width, height, 403, 243, 4, blossomLight);
+
+        gameplayBackgroundTexture.SetPixels(pixels);
+        gameplayBackgroundTexture.Apply(false, false);
+        gameplayBackgroundSprite = Sprite.Create(
+            gameplayBackgroundTexture,
+            new Rect(0f, 0f, width, height),
+            new Vector2(0.5f, 0.5f),
+            100f);
+
+        Image background = CreateImage("Gameplay Forest Approach", parent, gameplayBackgroundSprite, Vector2.zero, 1f);
+        background.preserveAspect = false;
+        background.raycastTarget = false;
+        StretchToCanvas(background.rectTransform);
+        CreateBackgroundPetals(parent);
+    }
+
+    /// <summary>
+    /// Creates a reusable soft petal sprite and places a few slow drifters at the screen edges.
+    /// </summary>
+    private void CreateBackgroundPetals(Transform parent)
+    {
+        const int spriteWidth = 16;
+        const int spriteHeight = 22;
+        gameplayPetalTexture = new Texture2D(spriteWidth, spriteHeight, TextureFormat.RGBA32, false);
+        gameplayPetalTexture.name = "Gameplay Blossom Petal";
+        gameplayPetalTexture.filterMode = FilterMode.Bilinear;
+        gameplayPetalTexture.wrapMode = TextureWrapMode.Clamp;
+        Color[] petalPixels = new Color[spriteWidth * spriteHeight];
+        Color petalColor = new Color(1f, 0.76f, 0.81f, 0.7f);
+        for (int y = 0; y < spriteHeight; y++)
+        {
+            float vertical = y / (float)(spriteHeight - 1);
+            float halfWidth = Mathf.Sin(vertical * Mathf.PI) * 5.3f + 0.4f;
+            float centerOffset = (vertical - 0.5f) * 2.4f;
+            for (int x = 0; x < spriteWidth; x++)
+            {
+                if (Mathf.Abs(x - (spriteWidth - 1) * 0.5f - centerOffset) <= halfWidth)
+                {
+                    petalPixels[y * spriteWidth + x] = petalColor;
+                }
+            }
+        }
+
+        gameplayPetalTexture.SetPixels(petalPixels);
+        gameplayPetalTexture.Apply(false, false);
+        gameplayPetalSprite = Sprite.Create(
+            gameplayPetalTexture,
+            new Rect(0f, 0f, spriteWidth, spriteHeight),
+            new Vector2(0.5f, 0.5f),
+            100f);
+
+        float canvasWidth = Screen.height > 0 ? Screen.width / (float)Screen.height * 720f : 1280f;
+        float canvasHeight = 720f;
+        float[] edgePositions = { -0.49f, -0.46f, -0.43f, 0.49f, 0.46f, 0.43f, -0.475f, 0.475f };
+        backgroundPetals = new BackgroundPetal[BackgroundPetalCount];
+        for (int i = 0; i < backgroundPetals.Length; i++)
+        {
+            float baseX = edgePositions[i] * canvasWidth;
+            float vertical = Mathf.Repeat(i * 0.618034f + 0.17f, 1f);
+            Vector2 position = new Vector2(baseX, (vertical - 0.5f) * canvasHeight);
+            Image petal = CreateImage("Drifting Blossom " + i, parent, gameplayPetalSprite, position, 1f);
+            petal.preserveAspect = true;
+            petal.raycastTarget = false;
+            petal.rectTransform.sizeDelta = new Vector2(10f + i % 3 * 2f, 15f + i % 2 * 3f);
+            petal.color = new Color(1f, 1f, 1f, 0.34f + i % 3 * 0.06f);
+            petal.rectTransform.localRotation = Quaternion.Euler(0f, 0f, i * 43f);
+            backgroundPetals[i] = new BackgroundPetal
+            {
+                Rect = petal.rectTransform,
+                Position = position,
+                BaseX = baseX,
+                Phase = i * 1.83f,
+                FallSpeed = 5f + i % 4 * 1.5f,
+                Sway = 5f + i % 3 * 2f,
+                RotationSpeed = (i % 2 == 0 ? 1f : -1f) * (4f + i % 3 * 2f)
+            };
+        }
+    }
+
+    /// <summary>
+    /// Gently drifts the fixed petal pool, keeping all movement at the far edges of the playfield.
+    /// </summary>
+    private void UpdateBackgroundPetals()
+    {
+        if (backgroundPetals == null)
+        {
+            return;
+        }
+
+        float deltaTime = Time.unscaledDeltaTime;
+        float canvasHeight = 720f;
+        for (int i = 0; i < backgroundPetals.Length; i++)
+        {
+            BackgroundPetal petal = backgroundPetals[i];
+            petal.Position.y -= petal.FallSpeed * deltaTime;
+            if (petal.Position.y < -canvasHeight * 0.5f - 18f)
+            {
+                petal.Position.y = canvasHeight * 0.5f + 18f;
+            }
+
+            petal.Position.x = petal.BaseX + Mathf.Sin(Time.unscaledTime * 0.22f + petal.Phase) * petal.Sway;
+            petal.Rect.anchoredPosition = petal.Position;
+            petal.Rect.Rotate(0f, 0f, petal.RotationSpeed * deltaTime);
+            backgroundPetals[i] = petal;
+        }
+    }
+
+    /// <summary>
+    /// Fills a bounded polygon in the static gameplay backdrop.
+    /// </summary>
+    private static void DrawGameplayPolygon(Color[] pixels, int width, int height, Color color, params Vector2[] vertices)
+    {
+        float minX = width;
+        float maxX = 0f;
+        float minY = height;
+        float maxY = 0f;
+        for (int i = 0; i < vertices.Length; i++)
+        {
+            minX = Mathf.Min(minX, vertices[i].x);
+            maxX = Mathf.Max(maxX, vertices[i].x);
+            minY = Mathf.Min(minY, vertices[i].y);
+            maxY = Mathf.Max(maxY, vertices[i].y);
+        }
+
+        int xMin = Mathf.Clamp(Mathf.FloorToInt(minX), 0, width - 1);
+        int xMax = Mathf.Clamp(Mathf.CeilToInt(maxX), 0, width - 1);
+        int yMin = Mathf.Clamp(Mathf.FloorToInt(minY), 0, height - 1);
+        int yMax = Mathf.Clamp(Mathf.CeilToInt(maxY), 0, height - 1);
+        for (int y = yMin; y <= yMax; y++)
+        {
+            for (int x = xMin; x <= xMax; x++)
+            {
+                bool inside = false;
+                float sampleX = x + 0.5f;
+                float sampleY = y + 0.5f;
+                for (int i = 0, previous = vertices.Length - 1; i < vertices.Length; previous = i++)
+                {
+                    Vector2 current = vertices[i];
+                    Vector2 prior = vertices[previous];
+                    bool crosses = (current.y > sampleY) != (prior.y > sampleY)
+                        && sampleX < (prior.x - current.x) * (sampleY - current.y) / (prior.y - current.y) + current.x;
+                    if (crosses)
+                    {
+                        inside = !inside;
+                    }
+                }
+
+                if (inside)
+                {
+                    pixels[y * width + x] = color;
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// Draws a small rectangle into the static gameplay backdrop.
+    /// </summary>
+    private static void DrawGameplayRect(Color[] pixels, int width, int height, int left, int bottom, int right, int top, Color color)
+    {
+        for (int y = Mathf.Clamp(bottom, 0, height - 1); y <= Mathf.Clamp(top, 0, height - 1); y++)
+        {
+            for (int x = Mathf.Clamp(left, 0, width - 1); x <= Mathf.Clamp(right, 0, width - 1); x++)
+            {
+                pixels[y * width + x] = color;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Draws a filled circle into the static gameplay backdrop.
+    /// </summary>
+    private static void DrawGameplayCircle(Color[] pixels, int width, int height, int centerX, int centerY, int radius, Color color)
+    {
+        int radiusSquared = radius * radius;
+        for (int y = Mathf.Max(0, centerY - radius); y <= Mathf.Min(height - 1, centerY + radius); y++)
+        {
+            for (int x = Mathf.Max(0, centerX - radius); x <= Mathf.Min(width - 1, centerX + radius); x++)
+            {
+                int xDistance = x - centerX;
+                int yDistance = y - centerY;
+                if (xDistance * xDistance + yDistance * yDistance <= radiusSquared)
+                {
+                    pixels[y * width + x] = color;
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// Blends a low-intensity radial lantern glow into the static forest texture.
+    /// </summary>
+    private static void DrawGameplayGlow(Color[] pixels, int width, int height, int centerX, int centerY,
+        int radius, Color color, float intensity)
+    {
+        int radiusSquared = radius * radius;
+        int left = Mathf.Max(0, centerX - radius);
+        int right = Mathf.Min(width - 1, centerX + radius);
+        int bottom = Mathf.Max(0, centerY - radius);
+        int top = Mathf.Min(height - 1, centerY + radius);
+        for (int y = bottom; y <= top; y++)
+        {
+            for (int x = left; x <= right; x++)
+            {
+                int xDistance = x - centerX;
+                int yDistance = y - centerY;
+                float distance = (xDistance * xDistance + yDistance * yDistance) / (float)radiusSquared;
+                if (distance < 1f)
+                {
+                    float blend = (1f - distance) * intensity;
+                    int index = y * width + x;
+                    pixels[index] = Color.Lerp(pixels[index], color, blend);
+                }
+            }
+        }
+    }
+
+    /// <summary>
     /// Builds the pause overlay and its primary navigation buttons.
     /// </summary>
     private void CreatePauseMenu()
     {
         Image overlay = CreateImage("Pause Overlay", canvas.transform, null, Vector2.zero, 1f);
-        overlay.color = new Color(0.02f, 0.03f, 0.06f, 0.92f);
+        overlay.color = new Color(0.035f, 0.018f, 0.035f, 0.94f);
         overlay.raycastTarget = true;
         StretchToCanvas(overlay.rectTransform);
         pauseOverlay = overlay.gameObject;
 
         Image card = CreateImage("Pause Card", overlay.transform, null, Vector2.zero, 1f);
-        card.color = new Color(0.11f, 0.14f, 0.21f, 1f);
+        card.color = new Color(0.16f, 0.055f, 0.09f, 1f);
         SetRect(card.rectTransform, Vector2.zero, new Vector2(700f, 600f));
         pauseMenu = card.gameObject;
 
@@ -303,7 +695,7 @@ public sealed class RhythmGameplayDisplay : MonoBehaviour
         pauseSettings.transform.localScale = Vector3.one * (1280f / 1920f);
 
         Image settingsCard = CreateImage("Pause Settings Card", pauseSettings.transform, null, Vector2.zero, 1f);
-        settingsCard.color = new Color(0.11f, 0.14f, 0.21f, 1f);
+        settingsCard.color = new Color(0.16f, 0.055f, 0.09f, 1f);
         settingsCard.raycastTarget = true;
         SetRect(settingsCard.rectTransform, Vector2.zero, new Vector2(1120f, 720f));
 
@@ -318,19 +710,19 @@ public sealed class RhythmGameplayDisplay : MonoBehaviour
         sliderTarget.color = new Color(0f, 0f, 0f, 0f);
         sliderTarget.raycastTarget = true;
         Image sliderTrack = CreateImage("Track", sliderObject.transform, null, Vector2.zero, 1f);
-        sliderTrack.color = new Color(0.24f, 0.29f, 0.38f, 1f);
+        sliderTrack.color = new Color(0.11f, 0.035f, 0.06f, 1f);
         StretchToCanvas(sliderTrack.rectTransform);
         GameObject fillArea = new GameObject("Fill Area", typeof(RectTransform));
         fillArea.transform.SetParent(sliderObject.transform, false);
         StretchToCanvas(fillArea.GetComponent<RectTransform>());
         Image fill = CreateImage("Fill", fillArea.transform, null, Vector2.zero, 1f);
-        fill.color = new Color(0.3f, 0.67f, 0.95f, 1f);
+        fill.color = new Color(0.83f, 0.49f, 0.25f, 1f);
         StretchToCanvas(fill.rectTransform);
         GameObject handleArea = new GameObject("Handle Slide Area", typeof(RectTransform));
         handleArea.transform.SetParent(sliderObject.transform, false);
         StretchToCanvas(handleArea.GetComponent<RectTransform>());
         Image handle = CreateImage("Handle", handleArea.transform, null, Vector2.zero, 1f);
-        handle.color = Color.white;
+        handle.color = new Color(1f, 0.88f, 0.68f, 1f);
         handle.raycastTarget = true;
         SetRect(handle.rectTransform, Vector2.zero, new Vector2(30f, 44f));
         sliderObject.SetActive(false);
@@ -374,7 +766,7 @@ public sealed class RhythmGameplayDisplay : MonoBehaviour
     private void CreatePauseKeyBindingSection(Transform parent)
     {
         Image viewport = CreateImage("Pause Key Bindings Scroll View", parent, null, Vector2.zero, 1f);
-        viewport.color = new Color(0.075f, 0.095f, 0.145f, 1f);
+        viewport.color = new Color(0.105f, 0.035f, 0.06f, 1f);
         viewport.raycastTarget = true;
         SetRect(viewport.rectTransform, new Vector2(-10f, -170f), new Vector2(760f, 230f));
         viewport.gameObject.AddComponent<RectMask2D>();
@@ -410,11 +802,11 @@ public sealed class RhythmGameplayDisplay : MonoBehaviour
         }
 
         Image scrollbar = CreateImage("Pause Key Bindings Scrollbar", parent, null, Vector2.zero, 1f);
-        scrollbar.color = new Color(0.24f, 0.29f, 0.38f, 1f);
+        scrollbar.color = new Color(0.29f, 0.1f, 0.12f, 1f);
         scrollbar.raycastTarget = true;
         SetRect(scrollbar.rectTransform, new Vector2(385f, -170f), new Vector2(18f, 230f));
         Image scrollbarHandle = CreateImage("Handle", scrollbar.transform, null, Vector2.zero, 1f);
-        scrollbarHandle.color = new Color(0.3f, 0.67f, 0.95f, 1f);
+        scrollbarHandle.color = new Color(0.83f, 0.49f, 0.25f, 1f);
         scrollbarHandle.raycastTarget = true;
         StretchToCanvas(scrollbarHandle.rectTransform);
 
@@ -424,7 +816,7 @@ public sealed class RhythmGameplayDisplay : MonoBehaviour
         scrollBar.direction = Scrollbar.Direction.BottomToTop;
         scrollBar.handleRect = scrollbarHandle.rectTransform;
         scrollBar.targetGraphic = scrollbarHandle;
-        scrollBar.transition = Selectable.Transition.ColorTint;
+        scrollBar.transition = Selectable.Transition.None;
         ScrollRect scrollRect = viewport.gameObject.AddComponent<ScrollRect>();
         scrollRect.content = content;
         scrollRect.viewport = viewport.rectTransform;
@@ -576,16 +968,50 @@ public sealed class RhythmGameplayDisplay : MonoBehaviour
         Vector2? size = null, int fontSize = 26)
     {
         Image image = CreateImage(label + " Button", parent, null, position, 1f);
-        image.color = new Color(0.19f, 0.37f, 0.55f, 1f);
+        image.color = new Color(0.31f, 0.095f, 0.13f, 1f);
         image.raycastTarget = true;
         image.rectTransform.sizeDelta = size ?? new Vector2(300f, 64f);
         Button button = image.gameObject.AddComponent<Button>();
         button.targetGraphic = image;
+        button.transition = Selectable.Transition.ColorTint;
+        button.colors = new ColorBlock
+        {
+            normalColor = image.color,
+            highlightedColor = new Color(0.5f, 0.17f, 0.19f, 1f),
+            pressedColor = new Color(0.2f, 0.05f, 0.08f, 1f),
+            selectedColor = new Color(0.5f, 0.17f, 0.19f, 1f),
+            disabledColor = new Color(0.31f, 0.095f, 0.13f, 0.5f),
+            colorMultiplier = 1f,
+            fadeDuration = 0.18f
+        };
+        AddGameplayButtonFrame(image.transform, image.rectTransform.sizeDelta);
         button.onClick.AddListener(() => onClick());
         Text text = CreateLabel(label + " Label", image.transform, Vector2.zero, fontSize);
         text.alignment = TextAnchor.MiddleCenter;
         text.text = label;
         return button;
+    }
+
+    /// <summary>
+    /// Adds the gold rules and vermilion edge shared by the pause and completion buttons.
+    /// </summary>
+    private static void AddGameplayButtonFrame(Transform parent, Vector2 size)
+    {
+        Color gold = new Color(0.83f, 0.57f, 0.32f, 0.9f);
+        Image top = CreateImage("Gold Top Rule", parent, null, new Vector2(0f, size.y * 0.5f - 3f), 1f);
+        top.color = gold;
+        top.raycastTarget = false;
+        top.rectTransform.sizeDelta = new Vector2(size.x - 12f, 2f);
+
+        Image bottom = CreateImage("Gold Bottom Rule", parent, null, new Vector2(0f, -size.y * 0.5f + 3f), 1f);
+        bottom.color = gold;
+        bottom.raycastTarget = false;
+        bottom.rectTransform.sizeDelta = new Vector2(size.x - 12f, 2f);
+
+        Image accent = CreateImage("Vermilion Accent", parent, null, new Vector2(-size.x * 0.5f + 8f, 0f), 1f);
+        accent.color = new Color(0.88f, 0.27f, 0.31f, 1f);
+        accent.raycastTarget = false;
+        accent.rectTransform.sizeDelta = new Vector2(4f, size.y - 20f);
     }
 
     /// <summary>
@@ -597,15 +1023,25 @@ public sealed class RhythmGameplayDisplay : MonoBehaviour
         toggleObject.transform.SetParent(parent, false);
         SetRect(toggleObject.GetComponent<RectTransform>(), position, new Vector2(42f, 42f));
         Image background = toggleObject.GetComponent<Image>();
-        background.color = new Color(0.24f, 0.29f, 0.38f, 1f);
+        background.color = new Color(0.1f, 0.035f, 0.06f, 1f);
         background.raycastTarget = true;
         Image checkmark = CreateImage("Checkmark", toggleObject.transform, null, Vector2.zero, 1f);
-        checkmark.color = new Color(0.3f, 0.82f, 0.55f, 1f);
+        checkmark.color = new Color(0.84f, 0.3f, 0.34f, 1f);
         checkmark.raycastTarget = false;
         SetRect(checkmark.rectTransform, Vector2.zero, new Vector2(26f, 26f));
         Toggle toggle = toggleObject.GetComponent<Toggle>();
         toggle.targetGraphic = background;
         toggle.graphic = checkmark;
+        toggle.colors = new ColorBlock
+        {
+            normalColor = background.color,
+            highlightedColor = new Color(0.42f, 0.11f, 0.15f, 1f),
+            pressedColor = new Color(0.2f, 0.05f, 0.08f, 1f),
+            selectedColor = new Color(0.42f, 0.11f, 0.15f, 1f),
+            disabledColor = new Color(0.1f, 0.035f, 0.06f, 0.5f),
+            colorMultiplier = 1f,
+            fadeDuration = 0.18f
+        };
         return toggle;
     }
 
@@ -671,7 +1107,7 @@ public sealed class RhythmGameplayDisplay : MonoBehaviour
         if (creditsPopup == null)
         {
             Image popupBackground = CreateImage("Credits Popup", canvas.transform, null, Vector2.zero, 1f);
-            popupBackground.color = new Color(0.055f, 0.07f, 0.12f, 0.95f);
+            popupBackground.color = new Color(0.16f, 0.055f, 0.09f, 0.94f);
             popupBackground.raycastTarget = false;
             RectTransform popupRect = popupBackground.rectTransform;
             popupRect.anchorMin = Vector2.one;
@@ -1030,12 +1466,24 @@ public sealed class RhythmGameplayDisplay : MonoBehaviour
     private void CreateExitButton()
     {
         Image buttonImage = CreateImage("Exit Button", canvas.transform, null, new Vector2(0f, -250f), 1f);
-        buttonImage.color = new Color(0.19f, 0.37f, 0.55f, 1f);
+        buttonImage.color = new Color(0.31f, 0.095f, 0.13f, 1f);
         buttonImage.raycastTarget = true;
         buttonImage.rectTransform.sizeDelta = new Vector2(260f, 80f);
 
         Button exitButton = buttonImage.gameObject.AddComponent<Button>();
         exitButton.targetGraphic = buttonImage;
+        exitButton.transition = Selectable.Transition.ColorTint;
+        exitButton.colors = new ColorBlock
+        {
+            normalColor = buttonImage.color,
+            highlightedColor = new Color(0.5f, 0.17f, 0.19f, 1f),
+            pressedColor = new Color(0.2f, 0.05f, 0.08f, 1f),
+            selectedColor = new Color(0.5f, 0.17f, 0.19f, 1f),
+            disabledColor = new Color(0.31f, 0.095f, 0.13f, 0.5f),
+            colorMultiplier = 1f,
+            fadeDuration = 0.18f
+        };
+        AddGameplayButtonFrame(buttonImage.transform, buttonImage.rectTransform.sizeDelta);
         exitButton.onClick.AddListener(ReturnToTitle);
         Text exitLabel = CreateLabel("Exit Button Label", buttonImage.transform, Vector2.zero, 32);
         exitLabel.alignment = TextAnchor.MiddleCenter;

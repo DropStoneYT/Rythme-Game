@@ -9,9 +9,9 @@ using UnityEngine.UI;
 public sealed class SongSelectionMenu : MonoBehaviour
 {
     private const int FontSize = 36;
-    private readonly Color panelColor = new Color(0.055f, 0.07f, 0.12f, 0.98f);
-    private readonly Color cardColor = new Color(0.11f, 0.14f, 0.21f, 1f);
-    private readonly Color buttonColor = new Color(0.19f, 0.37f, 0.55f, 1f);
+    private readonly Color panelColor = new Color(0.035f, 0.018f, 0.035f, 0.96f);
+    private readonly Color cardColor = new Color(0.16f, 0.055f, 0.09f, 1f);
+    private readonly Color buttonColor = new Color(0.31f, 0.095f, 0.13f, 1f);
 
     private SongDefinition[] songs;
     private string gameplaySceneName;
@@ -61,6 +61,9 @@ public sealed class SongSelectionMenu : MonoBehaviour
         messagePage.SetActive(false);
     }
 
+    /// <summary>
+    /// Creates the song, difficulty, and message pages using the main menu's shrine palette.
+    /// </summary>
     private void BuildUi()
     {
         panel = CreateImage("Song Selection Panel", transform, panelColor, true).gameObject;
@@ -87,14 +90,16 @@ public sealed class SongSelectionMenu : MonoBehaviour
         messagePage = new GameObject("Missing Chart Message", typeof(RectTransform));
         messagePage.transform.SetParent(card.transform, false);
         SetCenteredRect(messagePage.GetComponent<RectTransform>(), Vector2.zero, new Vector2(900f, 400f));
-        Image messageBackground = CreateImage("Message Background", messagePage.transform,
-            new Color(0.055f, 0.07f, 0.12f, 1f), true);
+        Image messageBackground = CreateImage("Message Background", messagePage.transform, panelColor, true);
         StretchToParent(messageBackground.rectTransform);
         messageLabel = CreateLabel("Message", string.Empty, messagePage.transform, new Vector2(0f, 50f), new Vector2(800f, 100f), 36);
         CreateTextButton("Message Close", "Close", messagePage.transform, new Vector2(0f, -100f), new Vector2(220f, 60f), () => messagePage.SetActive(false));
         messagePage.SetActive(false);
     }
 
+    /// <summary>
+    /// Builds the scrollable song list and its matching warm-toned scrollbar.
+    /// </summary>
     private void CreateSongList(Transform parent)
     {
         GameObject viewport = CreateImage("Song List Viewport", parent, new Color(0f, 0f, 0f, 0.15f), true).gameObject;
@@ -123,10 +128,10 @@ public sealed class SongSelectionMenu : MonoBehaviour
             buttonRect.anchoredPosition = new Vector2(0f, -8f - i * 76f);
         }
 
-        GameObject scrollbarObject = CreateImage("Song List Scrollbar", parent, new Color(0.24f, 0.29f, 0.38f, 1f), true).gameObject;
+        GameObject scrollbarObject = CreateImage("Song List Scrollbar", parent, new Color(0.29f, 0.1f, 0.12f, 1f), true).gameObject;
         SetCenteredRect(scrollbarObject.GetComponent<RectTransform>(), new Vector2(455f, 0f), new Vector2(18f, 500f));
         Scrollbar scrollbar = scrollbarObject.AddComponent<Scrollbar>();
-        Image handleImage = CreateImage("Handle", scrollbarObject.transform, new Color(0.3f, 0.67f, 0.95f, 1f), true);
+        Image handleImage = CreateImage("Handle", scrollbarObject.transform, new Color(0.83f, 0.49f, 0.25f, 1f), true);
         StretchToParent(handleImage.rectTransform);
         scrollbar.handleRect = handleImage.rectTransform;
         scrollbar.targetGraphic = handleImage;
@@ -190,27 +195,36 @@ public sealed class SongSelectionMenu : MonoBehaviour
         panel.SetActive(false);
     }
 
+    /// <summary>
+    /// Creates a warm burgundy action button with gold rules and the existing menu hover behavior.
+    /// </summary>
     private Button CreateTextButton(string name, string label, Transform parent, Vector2 position, Vector2 size, Action onClick)
     {
         Image image = CreateImage(name, parent, buttonColor, true);
         SetCenteredRect(image.rectTransform, position, size);
         Button button = image.gameObject.AddComponent<Button>();
         button.targetGraphic = image;
-        button.transition = Selectable.Transition.ColorTint;
-        button.colors = new ColorBlock
-        {
-            normalColor = buttonColor,
-            highlightedColor = new Color(0.28f, 0.5f, 0.7f, 1f),
-            pressedColor = new Color(0.12f, 0.25f, 0.4f, 1f),
-            selectedColor = new Color(0.28f, 0.5f, 0.7f, 1f),
-            disabledColor = new Color(0.19f, 0.37f, 0.55f, 0.5f),
-            colorMultiplier = 1f,
-            fadeDuration = 0.1f
-        };
-        CreateLabel("Label", label, image.transform, Vector2.zero, size, FontSize);
+        button.transition = Selectable.Transition.None;
+        AddButtonFrame(image.transform, size);
+        Text buttonLabel = CreateLabel("Label", label, image.transform, Vector2.zero, size, FontSize);
+        buttonLabel.color = new Color(1f, 0.91f, 0.78f, 1f);
         button.onClick.AddListener(() => { PlaySelectSound(); onClick(); });
         image.gameObject.AddComponent<MenuButtonHover>().Configure(menuAudioSource, hoverButtonSound);
         return button;
+    }
+
+    /// <summary>
+    /// Adds the fine gold rules and vermilion accent used by the main menu buttons.
+    /// </summary>
+    private static void AddButtonFrame(Transform parent, Vector2 size)
+    {
+        Color gold = new Color(0.83f, 0.57f, 0.32f, 0.9f);
+        Image top = CreateImage("Gold Top Rule", parent, gold, false);
+        SetCenteredRect(top.rectTransform, new Vector2(0f, size.y * 0.5f - 3f), new Vector2(size.x - 12f, 2f));
+        Image bottom = CreateImage("Gold Bottom Rule", parent, gold, false);
+        SetCenteredRect(bottom.rectTransform, new Vector2(0f, -size.y * 0.5f + 3f), new Vector2(size.x - 12f, 2f));
+        Image accent = CreateImage("Vermilion Accent", parent, new Color(0.88f, 0.27f, 0.31f, 1f), false);
+        SetCenteredRect(accent.rectTransform, new Vector2(-size.x * 0.5f + 8f, 0f), new Vector2(4f, size.y - 20f));
     }
 
     private void PlaySelectSound()
